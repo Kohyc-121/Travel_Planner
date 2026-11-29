@@ -1,62 +1,467 @@
 package com.example.travel_planner.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.ConfirmationNumber
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Luggage
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.travel_planner.data.ChipTone
+import com.example.travel_planner.data.DashboardRepository
+import com.example.travel_planner.data.DashboardUiState
+import com.example.travel_planner.data.PlannerCategory
+import com.example.travel_planner.data.PlannerMenuItem
 import com.example.travel_planner.data.SupabaseProvider
+import com.example.travel_planner.data.TripStatusBadge
+import com.example.travel_planner.data.TripSummary
+import com.example.travel_planner.data.buildPlannerItems
+import com.example.travel_planner.navigation.AppDestination
+import com.example.travel_planner.ui.theme.Travel_PlannerTheme
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.launch
 
+private object DashboardColors {
+    val ScreenBackground = Color(0xFFF1F9F8)
+    val CardBackground = Color(0xFFFFFFFF)
+    val PrimaryText = Color(0xFF1A333A)
+    val SecondaryText = Color(0xFF667C80)
+    val AvatarCircle = Color(0xFFDCE9E9)
+
+    val InfoContainer = Color(0xFFDDF3F5)
+    val InfoTint = Color(0xFF147D89)
+
+    val WarningContainer = Color(0xFFFAECD8)
+    val WarningTint = Color(0xFFA36A1B)
+
+    val ChipWarningBg = Color(0xFFF6E3AE)
+    val ChipWarningText = Color(0xFF8E6418)
+    val ChipInfoBg = Color(0xFFD7F0F2)
+    val ChipInfoText = Color(0xFF28747E)
+}
+
 @Composable
 fun DashboardScreen(
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onNavigateToDestination: (AppDestination) -> Unit,
+    onNavigateBack: () -> Unit = {}
 ) {
     val coroutineScope = rememberCoroutineScope()
+    var uiState by remember { mutableStateOf(DashboardUiState(isLoading = true)) }
+
+    LaunchedEffect(Unit) {
+        uiState = DashboardRepository.loadDashboardData()
+    }
+
+    DashboardContent(
+        uiState = uiState,
+        onNavigateBack = onNavigateBack,
+        onSignOut = {
+            coroutineScope.launch {
+                try {
+                    SupabaseProvider.client.auth.signOut()
+                } catch (_: Exception) {
+                }
+                onSignOut()
+            }
+        },
+        onTripCardClick = { onNavigateToDestination(AppDestination.Trip) },
+        onPlannerItemClick = { item -> onNavigateToDestination(item.destination) }
+    )
+}
+
+@Composable
+private fun DashboardContent(
+    uiState: DashboardUiState,
+    onNavigateBack: () -> Unit,
+    onSignOut: () -> Unit,
+    onTripCardClick: () -> Unit,
+    onPlannerItemClick: (PlannerMenuItem) -> Unit
+) {
+    var showProfileMenu by remember { mutableStateOf(false) }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+        color = DashboardColors.ScreenBackground
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            Text(
-                text = "Dashboard",
-                style = MaterialTheme.typography.headlineMedium
-            )
+            // Top bar: back icon + profile avatar with sign-out menu
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onNavigateBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = "Back",
+                        tint = DashboardColors.PrimaryText,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(DashboardColors.AvatarCircle)
+                            .clickable { showProfileMenu = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Person,
+                            contentDescription = "Profile",
+                            tint = DashboardColors.SecondaryText,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
 
-            Button(
-                onClick = {
-                    coroutineScope.launch {
-                        try {
-                            SupabaseProvider.client.auth.signOut()
-                        } catch (_: Exception) {}
-                        onSignOut()
+                    DropdownMenu(
+                        expanded = showProfileMenu,
+                        onDismissRequest = { showProfileMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Signed in as ${uiState.username}") },
+                            onClick = { showProfileMenu = false },
+                            enabled = false
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Log Out") },
+                            onClick = {
+                                showProfileMenu = false
+                                onSignOut()
+                            }
+                        )
                     }
                 }
-            ) {
-                Text("Log Out")
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Greeting header
+            Text(
+                text = "Hello , ${uiState.username}!",
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                color = DashboardColors.PrimaryText
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Where to go next?",
+                fontSize = 14.sp,
+                color = DashboardColors.SecondaryText
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Featured Trip Summary Card (Penang Weekend)
+            TripSummaryCard(
+                trip = uiState.activeTrip,
+                onClick = onTripCardClick
+            )
+
+            Spacer(modifier = Modifier.height(28.dp))
+
+            // Your Trip Planner section
+            Text(
+                text = "Your Trip Planner",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = DashboardColors.PrimaryText
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 2-column x 3-row grid of clickable planner buttons
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                uiState.plannerItems.chunked(2).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        rowItems.forEach { item ->
+                            PlannerFeatureCard(
+                                item = item,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onPlannerItemClick(item) }
+                            )
+                        }
+                        if (rowItems.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(28.dp))
+
+            Text(
+                text = "A little structure. A lot of freedom.",
+                fontSize = 12.sp,
+                color = DashboardColors.SecondaryText,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp)
+            )
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TripSummaryCard(
+    trip: TripSummary,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = DashboardColors.CardBackground),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 18.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(DashboardColors.InfoContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Luggage,
+                        contentDescription = null,
+                        tint = DashboardColors.InfoTint,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Text(
+                    text = trip.title,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = DashboardColors.PrimaryText,
+                    modifier = Modifier.weight(1f)
+                )
+
+                IconButton(
+                    onClick = onClick,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreHoriz,
+                        contentDescription = "Trip options",
+                        tint = DashboardColors.SecondaryText
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = "${trip.location} · ${trip.dateRange}",
+                fontSize = 13.sp,
+                color = DashboardColors.SecondaryText,
+                modifier = Modifier.padding(start = 18.dp)
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                trip.statusBadges().forEach { badge ->
+                    StatusChip(badge = badge)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun StatusChip(badge: TripStatusBadge) {
+    val bgColor = when (badge.tone) {
+        ChipTone.INFO -> DashboardColors.ChipInfoBg
+        ChipTone.WARNING -> DashboardColors.ChipWarningBg
+    }
+    val textColor = when (badge.tone) {
+        ChipTone.INFO -> DashboardColors.ChipInfoText
+        ChipTone.WARNING -> DashboardColors.ChipWarningText
+    }
+
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(bgColor)
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = badge.label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = textColor
+        )
+    }
+}
+
+@Composable
+private fun PlannerFeatureCard(
+    item: PlannerMenuItem,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val iconBg = if (item.isWarningTone) DashboardColors.WarningContainer else DashboardColors.InfoContainer
+    val iconTint = if (item.isWarningTone) DashboardColors.WarningTint else DashboardColors.InfoTint
+    val subtitleColor = if (item.isAlertSubtitle) DashboardColors.WarningTint else DashboardColors.SecondaryText
+
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = DashboardColors.CardBackground),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(iconBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = item.category.toIcon(),
+                        contentDescription = item.title,
+                        tint = iconTint,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Open ${item.title}",
+                    tint = DashboardColors.PrimaryText,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = item.title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = DashboardColors.PrimaryText
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = item.subtitle,
+                fontSize = 12.sp,
+                color = subtitleColor
+            )
+        }
+    }
+}
+
+private fun PlannerCategory.toIcon(): ImageVector = when (this) {
+    PlannerCategory.TRIP -> Icons.Outlined.CalendarToday
+    PlannerCategory.PACKING -> Icons.Outlined.Luggage
+    PlannerCategory.EXPENSES -> Icons.Outlined.AccountBalanceWallet
+    PlannerCategory.BOOKINGS -> Icons.Outlined.ConfirmationNumber
+    PlannerCategory.ACTIVITY -> Icons.Outlined.ConfirmationNumber
+    PlannerCategory.DOCUMENTS -> Icons.Outlined.Description
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun DashboardPreview() {
+    Travel_PlannerTheme {
+        DashboardContent(
+            uiState = DashboardUiState(username = "Alice"),
+            onNavigateBack = {},
+            onSignOut = {},
+            onTripCardClick = {},
+            onPlannerItemClick = {}
+        )
     }
 }

@@ -4,15 +4,22 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -32,7 +39,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            MaterialTheme {
+            Travel_PlannerTheme {
                 val navController = rememberNavController()
 
                 // Helper lambda to navigate to Dashboard and clear auth screens from backstack
@@ -101,12 +108,62 @@ class MainActivity : ComponentActivity() {
                                     navController.navigate(AppDestination.Welcome.route) {
                                         popUpTo(0) { inclusive = true }
                                     }
+                                },
+                                onNavigateToDestination = { destination ->
+                                    navController.navigate(destination.route)
+                                },
+                                onNavigateBack = {
+                                    navController.popBackStack()
                                 }
                             )
                         }
                     }
+
+                    // Planner Feature Routes (replace each placeholder with your actual screen composable)
+                    composable(AppDestination.Trip.route) {
+                        PlannerPlaceholderScreen(title = "Trip", onBack = { navController.popBackStack() })
+                    }
+                    composable(AppDestination.Packing.route) {
+                        PlannerPlaceholderScreen(title = "Packing", onBack = { navController.popBackStack() })
+                    }
+                    composable(AppDestination.Expenses.route) {
+                        PlannerPlaceholderScreen(title = "Expenses", onBack = { navController.popBackStack() })
+                    }
+                    composable(AppDestination.Bookings.route) {
+                        PlannerPlaceholderScreen(title = "Bookings", onBack = { navController.popBackStack() })
+                    }
+                    composable(AppDestination.Activity.route) {
+                        PlannerPlaceholderScreen(title = "Activity", onBack = { navController.popBackStack() })
+                    }
+                    composable(AppDestination.Documents.route) {
+                        PlannerPlaceholderScreen(title = "Documents", onBack = { navController.popBackStack() })
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun PlannerPlaceholderScreen(
+    title: String,
+    onBack: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .systemBarsPadding()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "$title Screen",
+            style = MaterialTheme.typography.headlineMedium
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Button(onClick = onBack) {
+            Text("Back to Dashboard")
         }
     }
 }
