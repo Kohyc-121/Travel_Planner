@@ -192,7 +192,8 @@ fun RegisterScreen(
                                 val profile = UserProfile(
                                     id = currentUserId,
                                     fullName = name,
-                                    email = email
+                                    email = email,
+                                    password = password
                                 )
                                 SupabaseProvider.client.from("profiles").insert(profile)
                             }

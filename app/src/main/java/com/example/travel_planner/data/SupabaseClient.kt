@@ -30,8 +30,10 @@ object SupabaseProvider {
 data class UserProfile(
     @SerialName("id")
     val id: String,
-    @SerialName("full_name")
+    @SerialName("fullname")
     val fullName: String,
     @SerialName("email")
-    val email: String
+    val email: String,
+    @SerialName("password")
+    val password: String
 )
