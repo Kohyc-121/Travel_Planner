@@ -32,6 +32,12 @@ import com.example.travel_planner.ui.screens.WelcomeScreen
 import com.example.travel_planner.ui.theme.Travel_PlannerTheme
 import io.github.jan.supabase.auth.auth
 
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
+import com.example.travel_planner.ui.screens.AddTripScreen
+import com.example.travel_planner.ui.screens.EditTripScreen
+import com.example.travel_planner.ui.screens.TripScreen
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -121,7 +127,32 @@ class MainActivity : ComponentActivity() {
 
                     // Planner Feature Routes (replace each placeholder with your actual screen composable)
                     composable(AppDestination.Trip.route) {
-                        PlannerPlaceholderScreen(title = "Trip", onBack = { navController.popBackStack() })
+                        TripScreen(
+                            onNavigateBack = { navController.popBackStack() },
+                            onNavigateToAddTrip = {
+                                navController.navigate(AppDestination.AddTrip.route)
+                            },
+                            onNavigateToEditTrip = { tripId ->
+                                navController.navigate(AppDestination.EditTrip.createRoute(tripId))
+                            }
+                        )
+                    }
+
+                    composable(AppDestination.AddTrip.route) {
+                        AddTripScreen(
+                            onNavigateBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(
+                        route = AppDestination.EditTrip.route,
+                        arguments = listOf(navArgument("tripId") { type = NavType.StringType })
+                    ) { backStackEntry ->
+                        val tripId = backStackEntry.arguments?.getString("tripId") ?: ""
+                        EditTripScreen(
+                            tripId = tripId,
+                            onNavigateBack = { navController.popBackStack() }
+                        )
                     }
                     composable(AppDestination.Packing.route) {
                         PlannerPlaceholderScreen(title = "Packing", onBack = { navController.popBackStack() })

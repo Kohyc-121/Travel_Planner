@@ -1,7 +1,5 @@
 package com.example.travel_planner.navigation
 
-
-
 sealed class AppDestination(val route: String) {
     data object Welcome : AppDestination("welcome_route")
     data object Login : AppDestination("login_route")
@@ -10,6 +8,11 @@ sealed class AppDestination(val route: String) {
 
     // Six Trip Planner destinations
     data object Trip : AppDestination("trip_route")
+    data object AddTrip : AppDestination("add_trip_route")
+    data object EditTrip : AppDestination("edit_trip_route/{tripId}") {
+        fun createRoute(tripId: String) = "edit_trip_route/$tripId"
+    }
+
     data object Packing : AppDestination("packing_route")
     data object Expenses : AppDestination("expenses_route")
     data object Bookings : AppDestination("bookings_route")

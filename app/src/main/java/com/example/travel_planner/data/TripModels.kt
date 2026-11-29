@@ -1,6 +1,5 @@
 package com.example.travel_planner.data
 
-
 import com.example.travel_planner.navigation.AppDestination
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
@@ -12,7 +11,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.TimeUnit
 
 // ---------- Supabase Table Entities ----------
 
@@ -26,7 +29,19 @@ data class TripEntity(
     @SerialName("end_date") val endDate: String,     // YYYY-MM-DD
     @SerialName("status") val status: String = "ongoing",
     @SerialName("budget_amount") val budgetAmount: Double = 0.0,
-    @SerialName("currency_symbol") val currencySymbol: String = "¥"
+    @SerialName("currency_symbol") val currencySymbol: String = "RM"
+)
+
+@Serializable
+data class NewTripRequest(
+    @SerialName("user_id") val userId: String,
+    @SerialName("title") val title: String,
+    @SerialName("location") val location: String,
+    @SerialName("start_date") val startDate: String,
+    @SerialName("end_date") val endDate: String,
+    @SerialName("status") val status: String,
+    @SerialName("budget_amount") val budgetAmount: Double,
+    @SerialName("currency_symbol") val currencySymbol: String = "RM"
 )
 
 @Serializable
@@ -79,10 +94,7 @@ data class TripDocumentEntity(
 
 // ---------- Dashboard UI Models ----------
 
-enum class ChipTone {
-    INFO,
-    WARNING
-}
+enum class ChipTone { INFO, WARNING }
 
 data class TripStatusBadge(
     val label: String,
@@ -92,14 +104,14 @@ data class TripStatusBadge(
 data class TripSummary(
     val id: String = "",
     val title: String = "No Upcoming Trip",
-    val location: String = "Add a destination",
+    val location: String = "Tap Trip to add one",
     val dateRange: String = "Select dates",
     val status: String = "upcoming",
     val isPlanned: Boolean = false,
     val isPacked: Boolean = false,
-    val plansSummary: String = "0 plans yet",
+    val plansSummary: String = "0 plans scheduled",
     val packingSummary: String = "No packing items",
-    val remainingBudget: String = "¥0 remaining",
+    val remainingBudget: String = "RM0 remaining",
     val bookingsCount: Int = 0,
     val activitiesCount: Int = 0,
     val alertsCount: Int = 0
@@ -118,12 +130,7 @@ data class TripSummary(
 }
 
 enum class PlannerCategory {
-    TRIP,
-    PACKING,
-    EXPENSES,
-    BOOKINGS,
-    ACTIVITY,
-    DOCUMENTS
+    TRIP, PACKING, EXPENSES, BOOKINGS, ACTIVITY, DOCUMENTS
 }
 
 data class PlannerMenuItem(
@@ -143,46 +150,92 @@ data class DashboardUiState(
 )
 
 fun buildPlannerItems(trip: TripSummary): List<PlannerMenuItem> = listOf(
+    PlannerMenuItem(PlannerCategory.TRIP, "Trip", trip.plansSummary, AppDestination.Trip),
+    PlannerMenuItem(PlannerCategory.PACKING, "Packing", trip.packingSummary, AppDestination.Packing),
+    PlannerMenuItem(PlannerCategory.EXPENSES, "Expenses", trip.remainingBudget, AppDestination.Expenses, isWarningTone = true),
+    PlannerMenuItem(PlannerCategory.BOOKINGS, "Bookings", "${trip.bookingsCount} reservations", AppDestination.Bookings),
+    PlannerMenuItem(PlannerCategory.ACTIVITY, "Activity", "${trip.activitiesCount} planned Activity", AppDestination.Activity),
     PlannerMenuItem(
-        category = PlannerCategory.TRIP,
-        title = "Trip",
-        subtitle = trip.plansSummary,
-        destination = AppDestination.Trip
-    ),
-    PlannerMenuItem(
-        category = PlannerCategory.PACKING,
-        title = "Packing",
-        subtitle = trip.packingSummary,
-        destination = AppDestination.Packing
-    ),
-    PlannerMenuItem(
-        category = PlannerCategory.EXPENSES,
-        title = "Expenses",
-        subtitle = trip.remainingBudget,
-        destination = AppDestination.Expenses,
-        isWarningTone = true
-    ),
-    PlannerMenuItem(
-        category = PlannerCategory.BOOKINGS,
-        title = "Bookings",
-        subtitle = "${trip.bookingsCount} reservations",
-        destination = AppDestination.Bookings
-    ),
-    PlannerMenuItem(
-        category = PlannerCategory.ACTIVITY,
-        title = "Activity",
-        subtitle = "${trip.activitiesCount} planned Activity",
-        destination = AppDestination.Activity
-    ),
-    PlannerMenuItem(
-        category = PlannerCategory.DOCUMENTS,
-        title = "Documents",
-        subtitle = if (trip.alertsCount > 0) "${trip.alertsCount} coverage alert" else "All covered",
-        destination = AppDestination.Documents,
+        PlannerCategory.DOCUMENTS,
+        "Documents",
+        if (trip.alertsCount > 0) "${trip.alertsCount} coverage alert" else "All covered",
+        AppDestination.Documents,
         isWarningTone = true,
         isAlertSubtitle = trip.alertsCount > 0
     )
 )
+
+// ---------- Date Helpers ----------
+
+object TripDateUtils {
+    private val isoFormat: SimpleDateFormat
+        get() = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+
+    private val displayFormat: SimpleDateFormat
+        get() = SimpleDateFormat("dd MMM yyyy", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+
+    fun millisToIsoDate(millis: Long): String = isoFormat.format(millis)
+
+    fun isoDateToMillis(isoDate: String): Long? =
+        runCatching { isoFormat.parse(isoDate)?.time }.getOrNull()
+
+    fun formatDisplayDate(isoDate: String): String {
+        val millis = isoDateToMillis(isoDate) ?: return isoDate
+        return displayFormat.format(millis)
+    }
+
+    fun formatDateRange(start: String, end: String): String {
+        val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+        val s = start.split("-")
+        val e = end.split("-")
+        if (s.size != 3 || e.size != 3) return "$start – $end"
+
+        val sMonth = months.getOrNull((s[1].toIntOrNull() ?: 1) - 1) ?: s[1]
+        val eMonth = months.getOrNull((e[1].toIntOrNull() ?: 1) - 1) ?: e[1]
+        val sDay = s[2].toIntOrNull()?.toString() ?: s[2]
+        val eDay = e[2].toIntOrNull()?.toString() ?: e[2]
+
+        return if (sMonth == eMonth) "$sMonth $sDay–$eDay" else "$sMonth $sDay–$eMonth $eDay"
+    }
+
+    fun computeStatus(startDate: String, endDate: String): String {
+        val today = todayMidnightUtc()
+        val start = isoDateToMillis(startDate) ?: return "upcoming"
+        val end = isoDateToMillis(endDate) ?: return "upcoming"
+        return when {
+            today < start -> "upcoming"
+            today in start..end -> "ongoing"
+            else -> "completed"
+        }
+    }
+
+    fun countdownText(startDate: String, endDate: String): String {
+        val today = todayMidnightUtc()
+        val start = isoDateToMillis(startDate) ?: return ""
+        val end = isoDateToMillis(endDate) ?: return ""
+        return when {
+            today < start -> {
+                val days = TimeUnit.MILLISECONDS.toDays(start - today)
+                if (days == 1L) "1 day to go" else "$days days to go"
+            }
+            today in start..end -> "Happening now"
+            else -> "Trip completed"
+        }
+    }
+
+    private fun todayMidnightUtc(): Long {
+        val local = Calendar.getInstance()
+        val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH))
+        }
+        return utc.timeInMillis
+    }
+}
 
 // ---------- Supabase Repository ----------
 
@@ -191,7 +244,6 @@ object DashboardRepository {
     suspend fun loadDashboardData(): DashboardUiState = coroutineScope {
         val usernameDeferred = async { loadLoggedInUsername() }
         val tripSummaryDeferred = async { loadActiveTripSummary() }
-
         val username = usernameDeferred.await()
         val tripSummary = tripSummaryDeferred.await()
 
@@ -204,9 +256,7 @@ object DashboardRepository {
     }
 
     suspend fun loadLoggedInUsername(): String {
-        val currentUser = SupabaseProvider.client.auth.currentUserOrNull()
-            ?: return "Traveler"
-
+        val currentUser = SupabaseProvider.client.auth.currentUserOrNull() ?: return "Traveler"
         val profileName = try {
             SupabaseProvider.client.postgrest["profiles"]
                 .select { filter { eq("id", currentUser.id) } }
@@ -230,25 +280,11 @@ object DashboardRepository {
     }
 
     suspend fun loadActiveTripSummary(): TripSummary = coroutineScope {
-        val userId = SupabaseProvider.client.auth.currentUserOrNull()?.id
-            ?: return@coroutineScope TripSummary()
-
-        val trips = try {
-            SupabaseProvider.client.postgrest["trips"]
-                .select {
-                    filter { eq("user_id", userId) }
-                    order("start_date", Order.ASCENDING)
-                }
-                .decodeList<TripEntity>()
-        } catch (_: Exception) {
-            emptyList()
-        }
-
+        val trips = loadTrips()
         val activeTrip = trips.firstOrNull { it.status.equals("ongoing", ignoreCase = true) }
             ?: trips.firstOrNull()
             ?: return@coroutineScope TripSummary()
 
-        // Fetch all 6 planner tables for this trip in parallel
         val plansDeferred = async {
             runCatching {
                 SupabaseProvider.client.postgrest["trip_plans"]
@@ -302,7 +338,6 @@ object DashboardRepository {
         val totalSpent = expenses.sumOf { it.amount }
         val remaining = (activeTrip.budgetAmount - totalSpent).coerceAtLeast(0.0)
         val formattedRemaining = NumberFormat.getNumberInstance(Locale.US).format(remaining.toLong())
-
         val unpackedCount = packing.count { !it.isPacked }
         val isPacked = packing.isNotEmpty() && unpackedCount == 0
 
@@ -310,7 +345,7 @@ object DashboardRepository {
             id = activeTrip.id,
             title = activeTrip.title,
             location = activeTrip.location,
-            dateRange = formatDateRange(activeTrip.startDate, activeTrip.endDate),
+            dateRange = TripDateUtils.formatDateRange(activeTrip.startDate, activeTrip.endDate),
             status = activeTrip.status,
             isPlanned = plans.isNotEmpty(),
             isPacked = isPacked,
@@ -327,20 +362,76 @@ object DashboardRepository {
         )
     }
 
-    private fun formatDateRange(start: String, end: String): String {
-        val months = listOf(
-            "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-            "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+    // ---------- Trip CRUD Operations ----------
+
+    suspend fun loadTrips(): List<TripEntity> {
+        val userId = SupabaseProvider.client.auth.currentUserOrNull()?.id ?: return emptyList()
+        return runCatching {
+            SupabaseProvider.client.postgrest["trips"]
+                .select {
+                    filter { eq("user_id", userId) }
+                    order("start_date", Order.ASCENDING)
+                }
+                .decodeList<TripEntity>()
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun getTripById(tripId: String): TripEntity? = runCatching {
+        SupabaseProvider.client.postgrest["trips"]
+            .select { filter { eq("id", tripId) } }
+            .decodeSingleOrNull<TripEntity>()
+    }.getOrNull()
+
+    suspend fun createTrip(
+        title: String,
+        location: String,
+        startDate: String,
+        endDate: String,
+        budgetAmount: Double
+    ): Result<Unit> = runCatching {
+        val userId = SupabaseProvider.client.auth.currentUserOrNull()?.id
+            ?: error("User is not logged in.")
+
+        val status = TripDateUtils.computeStatus(startDate, endDate)
+        val payload = NewTripRequest(
+            userId = userId,
+            title = title.trim(),
+            location = location.trim(),
+            startDate = startDate,
+            endDate = endDate,
+            status = status,
+            budgetAmount = budgetAmount,
+            currencySymbol = "RM"
         )
-        val s = start.split("-")
-        val e = end.split("-")
-        if (s.size != 3 || e.size != 3) return "$start – $end"
+        SupabaseProvider.client.postgrest["trips"].insert(payload)
+    }
 
-        val sMonth = months.getOrNull((s[1].toIntOrNull() ?: 1) - 1) ?: s[1]
-        val eMonth = months.getOrNull((e[1].toIntOrNull() ?: 1) - 1) ?: e[1]
-        val sDay = s[2].toIntOrNull()?.toString() ?: s[2]
-        val eDay = e[2].toIntOrNull()?.toString() ?: e[2]
+    suspend fun updateTrip(
+        tripId: String,
+        title: String,
+        location: String,
+        startDate: String,
+        endDate: String,
+        budgetAmount: Double
+    ): Result<Unit> = runCatching {
+        val status = TripDateUtils.computeStatus(startDate, endDate)
+        SupabaseProvider.client.postgrest["trips"].update(
+            {
+                set("title", title.trim())
+                set("location", location.trim())
+                set("start_date", startDate)
+                set("end_date", endDate)
+                set("status", status)
+                set("budget_amount", budgetAmount)
+            }
+        ) {
+            filter { eq("id", tripId) }
+        }
+    }
 
-        return if (sMonth == eMonth) "$sMonth $sDay–$eDay" else "$sMonth $sDay–$eMonth $eDay"
+    suspend fun deleteTrip(tripId: String): Result<Unit> = runCatching {
+        SupabaseProvider.client.postgrest["trips"].delete {
+            filter { eq("id", tripId) }
+        }
     }
 }
