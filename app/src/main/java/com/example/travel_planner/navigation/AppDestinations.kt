@@ -6,15 +6,23 @@ sealed class AppDestination(val route: String) {
     data object Register : AppDestination("register_route")
     data object Dashboard : AppDestination("dashboard_route")
 
-    // Six Trip Planner destinations
+    // Trip routes
     data object Trip : AppDestination("trip_route")
     data object AddTrip : AppDestination("add_trip_route")
     data object EditTrip : AppDestination("edit_trip_route/{tripId}") {
         fun createRoute(tripId: String) = "edit_trip_route/$tripId"
     }
 
-    data object Packing : AppDestination("packing_route")
+    // Expense routes
     data object Expenses : AppDestination("expenses_route")
+    data object AddExpense : AppDestination("add_expense_route/{tripId}") {
+        fun createRoute(tripId: String) = "add_expense_route/$tripId"
+    }
+    data object EditExpense : AppDestination("edit_expense_route/{expenseId}") {
+        fun createRoute(expenseId: String) = "edit_expense_route/$expenseId"
+    }
+
+    data object Packing : AppDestination("packing_route")
     data object Bookings : AppDestination("bookings_route")
     data object Activity : AppDestination("activity_route")
     data object Documents : AppDestination("documents_route")

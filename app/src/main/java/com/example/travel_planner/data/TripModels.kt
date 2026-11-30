@@ -61,7 +61,7 @@ data class PackingItemEntity(
 )
 
 @Serializable
-data class ExpenseEntity(
+data class ExpensesEntity(
     @SerialName("id") val id: String,
     @SerialName("trip_id") val tripId: String,
     @SerialName("title") val title: String,

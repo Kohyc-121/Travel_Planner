@@ -4,6 +4,8 @@ plugins {
     kotlin("plugin.serialization") version "2.0.21"
 }
 
+layout.buildDirectory.set(file("C:/tmp/Travel_Planner_build/app"))
+
 android {
     namespace = "com.example.travel_planner"
     compileSdk {
