@@ -124,9 +124,6 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onNavigateToDestination = { destination ->
                                     navController.navigate(destination.route)
-                                },
-                                onNavigateBack = {
-                                    navController.popBackStack()
                                 }
                             )
                         }

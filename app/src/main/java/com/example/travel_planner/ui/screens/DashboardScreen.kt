@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
@@ -90,8 +89,7 @@ private object DashboardColors {
 @Composable
 fun DashboardScreen(
     onSignOut: () -> Unit,
-    onNavigateToDestination: (AppDestination) -> Unit,
-    onNavigateBack: () -> Unit = {}
+    onNavigateToDestination: (AppDestination) -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
     var uiState by remember { mutableStateOf(DashboardUiState(isLoading = true)) }
@@ -102,7 +100,6 @@ fun DashboardScreen(
 
     DashboardContent(
         uiState = uiState,
-        onNavigateBack = onNavigateBack,
         onSignOut = {
             coroutineScope.launch {
                 try {
@@ -120,7 +117,6 @@ fun DashboardScreen(
 @Composable
 private fun DashboardContent(
     uiState: DashboardUiState,
-    onNavigateBack: () -> Unit,
     onSignOut: () -> Unit,
     onTripCardClick: () -> Unit,
     onPlannerItemClick: (PlannerMenuItem) -> Unit
@@ -138,21 +134,12 @@ private fun DashboardContent(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            // Top bar: back icon + profile avatar with sign-out menu
+            // Top bar: profile avatar with sign-out menu
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onNavigateBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = "Back",
-                        tint = DashboardColors.PrimaryText,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-
                 Box {
                     Box(
                         modifier = Modifier
@@ -457,7 +444,6 @@ private fun DashboardPreview() {
     Travel_PlannerTheme {
         DashboardContent(
             uiState = DashboardUiState(username = "Alice"),
-            onNavigateBack = {},
             onSignOut = {},
             onTripCardClick = {},
             onPlannerItemClick = {}
