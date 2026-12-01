@@ -261,7 +261,7 @@ object DashboardRepository {
             SupabaseProvider.client.postgrest["profiles"]
                 .select { filter { eq("id", currentUser.id) } }
                 .decodeSingleOrNull<UserProfile>()
-                ?.fullName
+                ?.userName
                 ?.takeIf { it.isNotBlank() }
         } catch (_: Exception) {
             null

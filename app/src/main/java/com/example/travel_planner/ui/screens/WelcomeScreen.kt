@@ -89,7 +89,7 @@ fun WelcomeScreen(
 
                 // Large title
                 Text(
-                    text = "Travel Planner",
+                    text = "Vacapal",
                     fontSize = 36.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,

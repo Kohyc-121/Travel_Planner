@@ -63,7 +63,6 @@ import com.example.travel_planner.data.PlannerMenuItem
 import com.example.travel_planner.data.SupabaseProvider
 import com.example.travel_planner.data.TripStatusBadge
 import com.example.travel_planner.data.TripSummary
-import com.example.travel_planner.data.buildPlannerItems
 import com.example.travel_planner.navigation.AppDestination
 import com.example.travel_planner.ui.theme.Travel_PlannerTheme
 import io.github.jan.supabase.auth.auth
