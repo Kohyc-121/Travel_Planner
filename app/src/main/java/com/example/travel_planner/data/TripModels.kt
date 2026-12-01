@@ -144,10 +144,13 @@ data class PlannerMenuItem(
 
 data class DashboardUiState(
     val username: String = "Traveler",
-    val activeTrip: TripSummary = TripSummary(),
+    val trips: List<TripSummary> = listOf(TripSummary()),
     val plannerItems: List<PlannerMenuItem> = buildPlannerItems(TripSummary()),
     val isLoading: Boolean = false
-)
+) {
+    val activeTrip: TripSummary
+        get() = trips.firstOrNull() ?: TripSummary()
+}
 
 fun buildPlannerItems(trip: TripSummary): List<PlannerMenuItem> = listOf(
     PlannerMenuItem(PlannerCategory.TRIP, "Trip", trip.plansSummary, AppDestination.Trip),
@@ -243,14 +246,16 @@ object DashboardRepository {
 
     suspend fun loadDashboardData(): DashboardUiState = coroutineScope {
         val usernameDeferred = async { loadLoggedInUsername() }
-        val tripSummaryDeferred = async { loadActiveTripSummary() }
+        val tripsDeferred = async { loadAllTripSummaries() }
+
         val username = usernameDeferred.await()
-        val tripSummary = tripSummaryDeferred.await()
+        val tripSummaries = tripsDeferred.await()
+        val firstTrip = tripSummaries.firstOrNull() ?: TripSummary()
 
         DashboardUiState(
             username = username,
-            activeTrip = tripSummary,
-            plannerItems = buildPlannerItems(tripSummary),
+            trips = tripSummaries,
+            plannerItems = buildPlannerItems(firstTrip),
             isLoading = false
         )
     }
@@ -279,51 +284,62 @@ object DashboardRepository {
             ?: "Traveler"
     }
 
-    suspend fun loadActiveTripSummary(): TripSummary = coroutineScope {
-        val trips = loadTrips()
-        val activeTrip = trips.firstOrNull { it.status.equals("ongoing", ignoreCase = true) }
-            ?: trips.firstOrNull()
-            ?: return@coroutineScope TripSummary()
+    suspend fun loadAllTripSummaries(): List<TripSummary> = coroutineScope {
+        val rawTrips = loadTrips()
+        if (rawTrips.isEmpty()) return@coroutineScope listOf(TripSummary())
 
+        val orderedTrips = rawTrips.sortedByDescending {
+            it.status.equals("ongoing", ignoreCase = true)
+        }
+
+        orderedTrips.map { trip ->
+            async { buildTripSummary(trip) }
+        }.map { it.await() }
+    }
+
+    suspend fun loadActiveTripSummary(): TripSummary =
+        loadAllTripSummaries().firstOrNull() ?: TripSummary()
+
+    private suspend fun buildTripSummary(trip: TripEntity): TripSummary = coroutineScope {
         val plansDeferred = async {
             runCatching {
                 SupabaseProvider.client.postgrest["trip_plans"]
-                    .select { filter { eq("trip_id", activeTrip.id) } }
+                    .select { filter { eq("trip_id", trip.id) } }
                     .decodeList<TripPlanEntity>()
             }.getOrDefault(emptyList())
         }
         val packingDeferred = async {
             runCatching {
                 SupabaseProvider.client.postgrest["packing_items"]
-                    .select { filter { eq("trip_id", activeTrip.id) } }
+                    .select { filter { eq("trip_id", trip.id) } }
                     .decodeList<PackingItemEntity>()
             }.getOrDefault(emptyList())
         }
         val expensesDeferred = async {
             runCatching {
                 SupabaseProvider.client.postgrest["expenses"]
-                    .select { filter { eq("trip_id", activeTrip.id) } }
-                    .decodeList<ExpenseEntity>()
+                    .select { filter { eq("trip_id", trip.id) } }
+                    .decodeList<ExpensesEntity>()
             }.getOrDefault(emptyList())
         }
         val bookingsDeferred = async {
             runCatching {
                 SupabaseProvider.client.postgrest["bookings"]
-                    .select { filter { eq("trip_id", activeTrip.id) } }
+                    .select { filter { eq("trip_id", trip.id) } }
                     .decodeList<BookingEntity>()
             }.getOrDefault(emptyList())
         }
         val activitiesDeferred = async {
             runCatching {
                 SupabaseProvider.client.postgrest["activities"]
-                    .select { filter { eq("trip_id", activeTrip.id) } }
+                    .select { filter { eq("trip_id", trip.id) } }
                     .decodeList<ActivityEntity>()
             }.getOrDefault(emptyList())
         }
         val documentsDeferred = async {
             runCatching {
                 SupabaseProvider.client.postgrest["trip_documents"]
-                    .select { filter { eq("trip_id", activeTrip.id) } }
+                    .select { filter { eq("trip_id", trip.id) } }
                     .decodeList<TripDocumentEntity>()
             }.getOrDefault(emptyList())
         }
@@ -336,17 +352,17 @@ object DashboardRepository {
         val documents = documentsDeferred.await()
 
         val totalSpent = expenses.sumOf { it.amount }
-        val remaining = (activeTrip.budgetAmount - totalSpent).coerceAtLeast(0.0)
+        val remaining = (trip.budgetAmount - totalSpent).coerceAtLeast(0.0)
         val formattedRemaining = NumberFormat.getNumberInstance(Locale.US).format(remaining.toLong())
         val unpackedCount = packing.count { !it.isPacked }
         val isPacked = packing.isNotEmpty() && unpackedCount == 0
 
         TripSummary(
-            id = activeTrip.id,
-            title = activeTrip.title,
-            location = activeTrip.location,
-            dateRange = TripDateUtils.formatDateRange(activeTrip.startDate, activeTrip.endDate),
-            status = activeTrip.status,
+            id = trip.id,
+            title = trip.title,
+            location = trip.location,
+            dateRange = TripDateUtils.formatDateRange(trip.startDate, trip.endDate),
+            status = trip.status,
             isPlanned = plans.isNotEmpty(),
             isPacked = isPacked,
             plansSummary = "${plans.size} plans scheduled",
@@ -355,7 +371,7 @@ object DashboardRepository {
                 unpackedCount > 0 -> "$unpackedCount items not packed"
                 else -> "All packed"
             },
-            remainingBudget = "${activeTrip.currencySymbol}$formattedRemaining remaining",
+            remainingBudget = "${trip.currencySymbol}$formattedRemaining remaining",
             bookingsCount = bookings.size,
             activitiesCount = activities.count { it.isPlanned },
             alertsCount = documents.count { it.hasAlert }
