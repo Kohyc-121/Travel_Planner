@@ -91,7 +91,7 @@ private object DashboardColors {
 fun DashboardScreen(
     onSignOut: () -> Unit,
     onNavigateToDestination: (AppDestination) -> Unit,
-    onNavigateBack: () -> Unit = {}
+    onNavigateBack: () -> Unit = {} // Kept as an optional default so existing NavHost calls still compile
 ) {
     val coroutineScope = rememberCoroutineScope()
     var uiState by remember { mutableStateOf(DashboardUiState(isLoading = true)) }
@@ -102,7 +102,6 @@ fun DashboardScreen(
 
     DashboardContent(
         uiState = uiState,
-        onNavigateBack = onNavigateBack,
         onSignOut = {
             coroutineScope.launch {
                 try {
@@ -120,7 +119,6 @@ fun DashboardScreen(
 @Composable
 private fun DashboardContent(
     uiState: DashboardUiState,
-    onNavigateBack: () -> Unit,
     onSignOut: () -> Unit,
     onTripCardClick: () -> Unit,
     onPlannerItemClick: (PlannerMenuItem) -> Unit
@@ -135,24 +133,14 @@ private fun DashboardContent(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            // Top bar: back icon + profile avatar with sign-out menu
+            // Top bar: profile avatar aligned to the right
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onNavigateBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = "Back",
-                        tint = DashboardColors.PrimaryText,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-
                 Box {
                     Box(
                         modifier = Modifier
@@ -190,7 +178,7 @@ private fun DashboardContent(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             // Greeting header
             Text(
@@ -206,15 +194,15 @@ private fun DashboardContent(
                 color = DashboardColors.SecondaryText
             )
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Featured Trip Summary Card (Penang Weekend)
+            // Featured Trip Summary Card
             TripSummaryCard(
                 trip = uiState.activeTrip,
                 onClick = onTripCardClick
             )
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
             // Your Trip Planner section
             Text(
@@ -224,7 +212,7 @@ private fun DashboardContent(
                 color = DashboardColors.PrimaryText
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // 2-column x 3-row grid of clickable planner buttons
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -247,7 +235,8 @@ private fun DashboardContent(
                 }
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            // Pushes the footer to the bottom without scrolling
+            Spacer(modifier = Modifier.weight(1f))
 
             Text(
                 text = "A little structure. A lot of freedom.",
@@ -256,7 +245,7 @@ private fun DashboardContent(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 16.dp)
+                    .padding(bottom = 8.dp)
             )
         }
     }
@@ -457,7 +446,6 @@ private fun DashboardPreview() {
     Travel_PlannerTheme {
         DashboardContent(
             uiState = DashboardUiState(username = "Alice"),
-            onNavigateBack = {},
             onSignOut = {},
             onTripCardClick = {},
             onPlannerItemClick = {}
