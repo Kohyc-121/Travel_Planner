@@ -460,16 +460,6 @@ private fun TripSummaryCardShell(
                     modifier = Modifier.weight(1f)
                 )
 
-                IconButton(
-                    onClick = onClick,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreHoriz,
-                        contentDescription = "Trip options",
-                        tint = DashboardColors.SecondaryText
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(4.dp))

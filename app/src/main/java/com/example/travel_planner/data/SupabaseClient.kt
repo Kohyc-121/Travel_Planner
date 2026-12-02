@@ -3,16 +3,21 @@ package com.example.travel_planner.data
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.annotations.SupabaseInternal
 import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.exception.AuthRestException
+import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.Storage
 import io.ktor.client.plugins.HttpTimeout
+import kotlinx.coroutines.delay
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 object SupabaseConfig {
     const val SUPABASE_URL = "https://spdswxqtaiddvylqsezw.supabase.co"
-    const val SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNwZHN3eHF0YWlkZHZ5bHFzZXp3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQxOTY3NjQsImV4cCI6MjEwOTc3Mjc2NH0.02jivs1zp3H7pC9VEp4Tx0JEH6Ngkpw9Q17yzUunh5w"
+    const val SUPABASE_ANON_KEY = "sb_publishable_b2UmOGWS2RkA3BWLoQen5g_-ztsWEYH"
 }
 
 object SupabaseProvider {
@@ -22,17 +27,63 @@ object SupabaseProvider {
             supabaseUrl = SupabaseConfig.SUPABASE_URL,
             supabaseKey = SupabaseConfig.SUPABASE_ANON_KEY
         ) {
-            install(Auth)
+            install(Auth) {
+                alwaysAutoRefresh = true
+                autoLoadFromStorage = true
+            }
             install(Postgrest)
             install(Storage)
             httpConfig {
                 install(HttpTimeout) {
-                    requestTimeoutMillis = 30000L
-                    connectTimeoutMillis = 30000L
-                    socketTimeoutMillis = 30000L
+                    requestTimeoutMillis = 60000L
+                    connectTimeoutMillis = 60000L
+                    socketTimeoutMillis = 60000L
                 }
             }
         }
+    }
+}
+
+object AuthRepository {
+    suspend fun loginUser(identifierInput: String, passwordInput: String): Result<Unit> {
+        val trimmedInput = identifierInput.trim()
+        val password = passwordInput.trim()
+
+        if (trimmedInput.isEmpty() || password.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Please fill in both email and password."))
+        }
+
+        // Support logging in via Username or Email
+        val targetEmail = if (!trimmedInput.contains("@")) {
+            val resolvedEmail = runCatching {
+                SupabaseProvider.client.postgrest["profiles"]
+                    .select { filter { eq("username", trimmedInput) } }
+                    .decodeSingleOrNull<UserProfile>()
+                    ?.email
+            }.getOrNull()
+            resolvedEmail ?: trimmedInput
+        } else {
+            trimmedInput
+        }
+
+        var lastException: Throwable? = null
+        for (attempt in 1..2) {
+            try {
+                SupabaseProvider.client.auth.signInWith(Email) {
+                    this.email = targetEmail
+                    this.password = password
+                }
+                return Result.success(Unit)
+            } catch (e: AuthRestException) {
+                return Result.failure(e)
+            } catch (e: Throwable) {
+                lastException = e
+                if (attempt < 2) {
+                    delay(1500L)
+                }
+            }
+        }
+        return Result.failure(lastException ?: Exception("Login failed. Please check your connection."))
     }
 }
 

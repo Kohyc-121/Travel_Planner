@@ -45,6 +45,10 @@ import com.example.travel_planner.ui.screens.TripPackingDetailScreen
 import com.example.travel_planner.ui.screens.ItineraryScreen
 import com.example.travel_planner.ui.screens.ItineraryListScreen
 import com.example.travel_planner.ui.screens.ProfileScreen
+import com.example.travel_planner.ui.screens.BookingListScreen
+import com.example.travel_planner.ui.screens.TripBookingsScreen
+import com.example.travel_planner.ui.screens.AddBookingScreen
+import com.example.travel_planner.ui.screens.EditBookingScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -211,8 +215,53 @@ class MainActivity : ComponentActivity() {
                             onNavigateBack = { navController.popBackStack() }
                         )
                     }
+                    // Booking Routes
                     composable(AppDestination.Bookings.route) {
-                        PlannerPlaceholderScreen(title = "Bookings", onBack = { navController.popBackStack() })
+                        BookingListScreen(
+                            onNavigateBack = { navController.popBackStack() },
+                            onNavigateToTripBookings = { tripId ->
+                                navController.navigate(AppDestination.TripBookings.createRoute(tripId))
+                            }
+                        )
+                    }
+
+                    composable(
+                        route = AppDestination.TripBookings.route,
+                        arguments = listOf(navArgument("tripId") { type = NavType.StringType })
+                    ) { backStackEntry ->
+                        val tripId = backStackEntry.arguments?.getString("tripId") ?: ""
+                        TripBookingsScreen(
+                            tripId = tripId,
+                            onNavigateBack = { navController.popBackStack() },
+                            onAddBookingClick = {
+                                navController.navigate(AppDestination.AddBooking.createRoute(tripId))
+                            },
+                            onEditBookingClick = { booking ->
+                                navController.navigate(AppDestination.EditBooking.createRoute(booking.bookingId))
+                            }
+                        )
+                    }
+
+                    composable(
+                        route = AppDestination.AddBooking.route,
+                        arguments = listOf(navArgument("tripId") { type = NavType.StringType })
+                    ) { backStackEntry ->
+                        val tripId = backStackEntry.arguments?.getString("tripId") ?: ""
+                        AddBookingScreen(
+                            tripId = tripId,
+                            onNavigateBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(
+                        route = AppDestination.EditBooking.route,
+                        arguments = listOf(navArgument("bookingId") { type = NavType.StringType })
+                    ) { backStackEntry ->
+                        val bookingId = backStackEntry.arguments?.getString("bookingId") ?: ""
+                        EditBookingScreen(
+                            bookingId = bookingId,
+                            onNavigateBack = { navController.popBackStack() }
+                        )
                     }
                     composable(
                         route = AppDestination.TripItinerary.route,

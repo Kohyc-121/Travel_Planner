@@ -13,7 +13,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
@@ -24,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import com.example.travel_planner.data.AuthRepository
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -71,11 +71,10 @@ fun LoginScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = Color.Transparent
-    ) { _ ->
+    ) { innerPadding ->
         Box(
             modifier = Modifier.fillMaxSize()
         ) {
-            // 1. Full-screen background image
             Image(
                 painter = painterResource(id = R.drawable.welcome_bg),
                 contentDescription = "Scenic Travel Background",
@@ -94,8 +93,7 @@ fun LoginScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
+                    .padding(innerPadding)
                     .padding(horizontal = 24.dp)
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.Start
@@ -300,44 +298,31 @@ fun LoginScreen(
                         loginErrorMessage = null
                         isLoading = true
                         coroutineScope.launch {
-                            try {
-                                SupabaseProvider.client.auth.signInWith(Email) {
-                                    this.email = email
-                                    this.password = password
-                                }
+                            val result = AuthRepository.loginUser(emailInput, passwordInput)
+                            isLoading = false
+                            result.onSuccess {
                                 Toast.makeText(context, "Logged in successfully!", Toast.LENGTH_SHORT).show()
                                 onNavigateToDashboard()
-                            } catch (e: AuthRestException) {
-                                Log.e("Login", "AuthRestException: ${e.error} / ${e.description}", e)
-                                val detail = e.description ?: e.error ?: "Invalid email or password."
-                                val msg = "Login unsuccessful. $detail"
-                                loginErrorMessage = msg
-                                snackbarHostState.showSnackbar(msg)
-                            } catch (e: RestException) {
-                                Log.e("Login", "RestException: ${e.message}", e)
-                                val msg = "Login unsuccessful. ${e.message ?: "Server error during login."}"
-                                loginErrorMessage = msg
-                                snackbarHostState.showSnackbar(msg)
-                            } catch (e: HttpRequestException) {
-                                Log.e("Login", "HttpRequestException: ${e.message}", e)
-                                val causeMsg = e.cause?.localizedMessage ?: e.localizedMessage
-                                val msg = if (causeMsg?.contains("Unable to resolve host", ignoreCase = true) == true ||
-                                    causeMsg?.contains("ConnectException", ignoreCase = true) == true) {
-                                    "Login unsuccessful. Cannot connect to server. Check your internet connection."
-                                } else if (causeMsg?.contains("timeout", ignoreCase = true) == true) {
-                                    "Login unsuccessful. Connection timed out. Please try again."
-                                } else {
-                                    "Login unsuccessful. ${causeMsg ?: "Network error. Please try again."}"
+                            }.onFailure { err ->
+                                val msg = when (err) {
+                                    is AuthRestException -> "Login unsuccessful. ${err.description ?: err.error ?: "Invalid email or password."}"
+                                    is RestException -> "Login unsuccessful. ${err.message ?: "Server error during login."}"
+                                    is HttpRequestException -> {
+                                        val causeMsg = err.cause?.localizedMessage ?: err.localizedMessage
+                                        if (causeMsg?.contains("Unable to resolve host", ignoreCase = true) == true ||
+                                            causeMsg?.contains("ConnectException", ignoreCase = true) == true) {
+                                            "Login unsuccessful. Cannot connect to server. Check your internet connection."
+                                        } else if (causeMsg?.contains("timeout", ignoreCase = true) == true) {
+                                            "Login unsuccessful. Connection timed out. Please try again."
+                                        } else {
+                                            "Login unsuccessful. ${causeMsg ?: "Network error. Please try again."}"
+                                        }
+                                    }
+                                    is IllegalArgumentException -> err.message ?: "Please check your inputs."
+                                    else -> "Login unsuccessful. ${err.localizedMessage ?: "Please check your credentials."}"
                                 }
                                 loginErrorMessage = msg
                                 snackbarHostState.showSnackbar(msg)
-                            } catch (e: Exception) {
-                                Log.e("Login", "Generic Exception: ${e.message}", e)
-                                val msg = "Login unsuccessful. ${e.localizedMessage ?: "Please check your credentials."}"
-                                loginErrorMessage = msg
-                                snackbarHostState.showSnackbar(msg)
-                            } finally {
-                                isLoading = false
                             }
                         }
                     },
@@ -358,26 +343,12 @@ fun LoginScreen(
                             strokeWidth = 2.dp
                         )
                     } else {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Sign in",
-                                color = Color.White,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = "Sign in arrow",
-                                tint = Color.White,
-                                modifier = Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .padding(end = 4.dp)
-                                    .size(22.dp)
-                            )
-                        }
+                        Text(
+                            text = "Sign in",
+                            color = Color.White,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
 
@@ -390,7 +361,7 @@ fun LoginScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "New to roam? ",
+                        text = "New to Vacapal? ",
                         color = TextWhiteSubtle,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium
