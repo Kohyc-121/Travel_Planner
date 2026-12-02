@@ -20,43 +20,43 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
 import com.example.travel_planner.data.SupabaseProvider
 import com.example.travel_planner.navigation.AppDestination
-import com.example.travel_planner.ui.screens.AddBookingScreen
-import com.example.travel_planner.ui.screens.AddExpenseScreen
-import com.example.travel_planner.ui.screens.AddTripScreen
-import com.example.travel_planner.ui.screens.BookingListScreen
 import com.example.travel_planner.ui.screens.DashboardScreen
-import com.example.travel_planner.ui.screens.EditBookingScreen
-import com.example.travel_planner.ui.screens.EditExpenseScreen
-import com.example.travel_planner.ui.screens.EditTripScreen
-import com.example.travel_planner.ui.screens.ExpensesScreen
-import com.example.travel_planner.ui.screens.ItineraryListScreen
-import com.example.travel_planner.ui.screens.ItineraryScreen
 import com.example.travel_planner.ui.screens.LoginScreen
-import com.example.travel_planner.ui.screens.PackingListScreen
 import com.example.travel_planner.ui.screens.RegisterScreen
-import com.example.travel_planner.ui.screens.TripBookingsScreen
-import com.example.travel_planner.ui.screens.TripPackingDetailScreen
-import com.example.travel_planner.ui.screens.TripScreen
 import com.example.travel_planner.ui.screens.WelcomeScreen
 import com.example.travel_planner.ui.theme.Travel_PlannerTheme
 import io.github.jan.supabase.auth.auth
 
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
+import com.example.travel_planner.ui.screens.AddTripScreen
+import com.example.travel_planner.ui.screens.EditTripScreen
+import com.example.travel_planner.ui.screens.TripScreen
+import com.example.travel_planner.ui.screens.AddExpenseScreen
+import com.example.travel_planner.ui.screens.EditExpenseScreen
+import com.example.travel_planner.ui.screens.ExpensesScreen
+import com.example.travel_planner.ui.screens.PackingListScreen
+import com.example.travel_planner.ui.screens.TripPackingDetailScreen
+import com.example.travel_planner.ui.screens.ItineraryScreen
+import com.example.travel_planner.ui.screens.ItineraryListScreen
+import com.example.travel_planner.ui.screens.ProfileScreen
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Enables edge-to-edge layout so system bars integrate seamlessly
         enableEdgeToEdge()
 
         setContent {
             Travel_PlannerTheme {
                 val navController = rememberNavController()
 
+                // Helper lambda to navigate to Dashboard and clear auth screens from backstack
                 val navigateToDashboard = {
                     navController.navigate(AppDestination.Dashboard.route) {
                         popUpTo(AppDestination.Welcome.route) { inclusive = true }
@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
                     composable(AppDestination.Dashboard.route) {
                         val isUserLoggedIn = SupabaseProvider.client.auth.currentUserOrNull() != null
 
+                        // If not authenticated, prevent viewing dashboard and redirect to Welcome
                         if (!isUserLoggedIn) {
                             LaunchedEffect(Unit) {
                                 navController.navigate(AppDestination.Welcome.route) {
@@ -129,7 +130,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // Trip Routes
+                    // Planner Feature Routes (replace each placeholder with your actual screen composable)
                     composable(AppDestination.Trip.route) {
                         TripScreen(
                             onNavigateBack = { navController.popBackStack() },
@@ -158,8 +159,6 @@ class MainActivity : ComponentActivity() {
                             onNavigateBack = { navController.popBackStack() }
                         )
                     }
-
-                    // Packing Routes
                     composable(AppDestination.Packing.route) {
                         PackingListScreen(
                             onNavigateBack = { navController.popBackStack() },
@@ -179,8 +178,6 @@ class MainActivity : ComponentActivity() {
                             onNavigateBack = { navController.popBackStack() }
                         )
                     }
-
-                    // Expense Routes
                     composable(AppDestination.Expenses.route) {
                         ExpensesScreen(
                             onNavigateBack = { navController.popBackStack() },
@@ -214,57 +211,9 @@ class MainActivity : ComponentActivity() {
                             onNavigateBack = { navController.popBackStack() }
                         )
                     }
-
-                    // Booking Routes
                     composable(AppDestination.Bookings.route) {
-                        BookingListScreen(
-                            onNavigateBack = { navController.popBackStack() },
-                            onNavigateToTripBookings = { tripId ->
-                                navController.navigate(AppDestination.TripBookings.createRoute(tripId))
-                            }
-                        )
+                        PlannerPlaceholderScreen(title = "Bookings", onBack = { navController.popBackStack() })
                     }
-
-                    composable(
-                        route = AppDestination.TripBookings.route,
-                        arguments = listOf(navArgument("tripId") { type = NavType.StringType })
-                    ) { backStackEntry ->
-                        val tripId = backStackEntry.arguments?.getString("tripId") ?: ""
-                        TripBookingsScreen(
-                            tripId = tripId,
-                            onNavigateBack = { navController.popBackStack() },
-                            onAddBookingClick = {
-                                navController.navigate(AppDestination.AddBooking.createRoute(tripId))
-                            },
-                            onEditBookingClick = { booking ->
-                                navController.navigate(AppDestination.EditBooking.createRoute(booking.bookingId))
-                            }
-                        )
-                    }
-
-                    composable(
-                        route = AppDestination.AddBooking.route,
-                        arguments = listOf(navArgument("tripId") { type = NavType.StringType })
-                    ) { backStackEntry ->
-                        val tripId = backStackEntry.arguments?.getString("tripId") ?: ""
-                        AddBookingScreen(
-                            tripId = tripId,
-                            onNavigateBack = { navController.popBackStack() }
-                        )
-                    }
-
-                    composable(
-                        route = AppDestination.EditBooking.route,
-                        arguments = listOf(navArgument("bookingId") { type = NavType.StringType })
-                    ) { backStackEntry ->
-                        val bookingId = backStackEntry.arguments?.getString("bookingId") ?: ""
-                        EditBookingScreen(
-                            bookingId = bookingId,
-                            onNavigateBack = { navController.popBackStack() }
-                        )
-                    }
-
-                    // Activity / Itinerary Routes
                     composable(
                         route = AppDestination.TripItinerary.route,
                         arguments = listOf(navArgument("tripId") { type = NavType.StringType })
@@ -275,7 +224,6 @@ class MainActivity : ComponentActivity() {
                             onNavigateBack = { navController.popBackStack() }
                         )
                     }
-
                     composable(AppDestination.Activity.route) {
                         ItineraryListScreen(
                             onNavigateBack = { navController.popBackStack() },
@@ -284,10 +232,19 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
-
-                    // Documents Route
                     composable(AppDestination.Documents.route) {
                         PlannerPlaceholderScreen(title = "Documents", onBack = { navController.popBackStack() })
+                    }
+
+                    composable(AppDestination.Profile.route) {
+                        ProfileScreen(
+                            onNavigateBack = { navController.popBackStack() },
+                            onSignOut = {
+                                navController.navigate(AppDestination.Welcome.route) {
+                                    popUpTo(0) { inclusive = true }
+                                }
+                            }
+                        )
                     }
                 }
             }

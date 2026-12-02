@@ -5,6 +5,7 @@ sealed class AppDestination(val route: String) {
     data object Login : AppDestination("login_route")
     data object Register : AppDestination("register_route")
     data object Dashboard : AppDestination("dashboard_route")
+    data object Profile : AppDestination("profile_route")
 
     // Trip routes
     data object Trip : AppDestination("trip_route")

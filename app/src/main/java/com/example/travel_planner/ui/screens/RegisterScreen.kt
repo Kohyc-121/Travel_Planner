@@ -128,7 +128,7 @@ fun RegisterScreen(
                 color = TextDark
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             // 1. Username
             Text(
@@ -137,7 +137,7 @@ fun RegisterScreen(
                 fontWeight = FontWeight.Bold,
                 color = TextDark
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
                 value = usernameInput,
                 onValueChange = { usernameInput = it },
@@ -163,7 +163,7 @@ fun RegisterScreen(
                 enabled = !isLoading
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // 2. Email address
             Text(
@@ -172,7 +172,7 @@ fun RegisterScreen(
                 fontWeight = FontWeight.Bold,
                 color = TextDark
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
                 value = emailInput,
                 onValueChange = { emailInput = it },
@@ -199,7 +199,7 @@ fun RegisterScreen(
                 enabled = !isLoading
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // 3. Phone Number
             Text(
@@ -208,7 +208,7 @@ fun RegisterScreen(
                 fontWeight = FontWeight.Bold,
                 color = TextDark
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
                 value = phoneInput,
                 onValueChange = { phoneInput = it },
@@ -235,7 +235,7 @@ fun RegisterScreen(
                 enabled = !isLoading
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // 4. Birthday Dropdowns (DD / MM / YYYY)
             Text(
@@ -244,7 +244,7 @@ fun RegisterScreen(
                 fontWeight = FontWeight.Bold,
                 color = TextDark
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -376,7 +376,7 @@ fun RegisterScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // 5. Password
             Text(
@@ -385,7 +385,7 @@ fun RegisterScreen(
                 fontWeight = FontWeight.Bold,
                 color = TextDark
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
                 value = passwordInput,
                 onValueChange = { passwordInput = it },
@@ -423,7 +423,7 @@ fun RegisterScreen(
                 enabled = !isLoading
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // 6. Confirm Password
             Text(
@@ -432,7 +432,7 @@ fun RegisterScreen(
                 fontWeight = FontWeight.Bold,
                 color = TextDark
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
                 value = confirmPasswordInput,
                 onValueChange = { confirmPasswordInput = it },
@@ -470,7 +470,7 @@ fun RegisterScreen(
                 enabled = !isLoading
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Terms Checkbox Row
             Row(
@@ -489,7 +489,7 @@ fun RegisterScreen(
                     ),
                     modifier = Modifier.size(24.dp)
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "By continuing, you agree to our Terms of service\nand Privacy policy.",
                     fontSize = 12.sp,
@@ -498,7 +498,7 @@ fun RegisterScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             // Register Pill Button
             Button(
@@ -631,7 +631,7 @@ fun RegisterScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             // Bottom link to log in
             Row(
@@ -653,7 +653,7 @@ fun RegisterScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(2.dp))
         }
     }
 }

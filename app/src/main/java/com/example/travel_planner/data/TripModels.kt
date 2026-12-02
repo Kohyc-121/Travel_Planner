@@ -149,7 +149,7 @@ fun buildPlannerItems(trip: TripSummary): List<PlannerMenuItem> = listOf(
     PlannerMenuItem(PlannerCategory.PACKING, "Packing", trip.packingSummary, AppDestination.Packing),
     PlannerMenuItem(PlannerCategory.EXPENSES, "Expenses", trip.remainingBudget, AppDestination.Expenses, isWarningTone = true),
     PlannerMenuItem(PlannerCategory.BOOKINGS, "Bookings", "${trip.bookingsCount} reservations", AppDestination.Bookings),
-    PlannerMenuItem(PlannerCategory.ACTIVITY, "Activity", "${trip.activitiesCount} planned Activity", AppDestination.Activity),
+    PlannerMenuItem(PlannerCategory.ACTIVITY, "Itinerary", "${trip.activitiesCount} planned Activity", AppDestination.Activity),
     PlannerMenuItem(
         PlannerCategory.DOCUMENTS,
         "Documents",

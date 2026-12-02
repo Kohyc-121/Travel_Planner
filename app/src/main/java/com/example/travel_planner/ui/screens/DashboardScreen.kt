@@ -1,6 +1,7 @@
 package com.example.travel_planner.ui.screens
 
-import androidx.compose.animation.core.animateDpAsState
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,25 +18,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Luggage
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,7 +54,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -60,13 +70,21 @@ import com.example.travel_planner.data.DashboardUiState
 import com.example.travel_planner.data.PlannerCategory
 import com.example.travel_planner.data.PlannerMenuItem
 import com.example.travel_planner.data.SupabaseProvider
+import com.example.travel_planner.data.TripDateUtils
+import com.example.travel_planner.data.TripEntity
 import com.example.travel_planner.data.TripStatusBadge
 import com.example.travel_planner.data.TripSummary
-import com.example.travel_planner.data.buildPlannerItems
 import com.example.travel_planner.navigation.AppDestination
 import com.example.travel_planner.ui.theme.Travel_PlannerTheme
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.storage.storage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.text.NumberFormat
+import java.util.Locale
 
 private object DashboardColors {
     val ScreenBackground = Color(0xFFF1F9F8)
@@ -90,18 +108,49 @@ private object DashboardColors {
 @Composable
 fun DashboardScreen(
     onSignOut: () -> Unit,
-    onNavigateToDestination: (AppDestination) -> Unit,
-    onNavigateBack: () -> Unit = {}
+    onNavigateToDestination: (AppDestination) -> Unit
 ) {
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var uiState by remember { mutableStateOf(DashboardUiState(isLoading = true)) }
+    var extraTrips by remember { mutableStateOf<List<TripEntity>>(emptyList()) }
+    var avatarBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
     LaunchedEffect(Unit) {
         uiState = DashboardRepository.loadDashboardData()
+        extraTrips = try {
+            DashboardRepository.loadTrips().filter { it.title != uiState.activeTrip.title }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val uid = SupabaseProvider.client.auth.currentUserOrNull()?.id
+        if (!uid.isNullOrBlank()) {
+            val cachedFile = File(context.filesDir, "avatar_$uid.jpg")
+            if (cachedFile.exists()) {
+                avatarBitmap = withContext(Dispatchers.IO) {
+                    BitmapFactory.decodeFile(cachedFile.absolutePath)?.asImageBitmap()
+                }
+            }
+            try {
+                val bytes = SupabaseProvider.client.storage
+                    .from("head_portrait")
+                    .downloadAuthenticated("$uid/avatar.jpg")
+                val remote = withContext(Dispatchers.IO) {
+                    FileOutputStream(cachedFile).use { it.write(bytes) }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                }
+                if (remote != null) {
+                    avatarBitmap = remote
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     DashboardContent(
         uiState = uiState,
+        extraTrips = extraTrips,
+        avatarBitmap = avatarBitmap,
         onSignOut = {
             coroutineScope.launch {
                 try {
@@ -111,6 +160,7 @@ fun DashboardScreen(
                 onSignOut()
             }
         },
+        onProfileClick = { onNavigateToDestination(AppDestination.Profile) },
         onTripCardClick = { onNavigateToDestination(AppDestination.Trip) },
         onPlannerItemClick = { item -> onNavigateToDestination(item.destination) }
     )
@@ -119,17 +169,38 @@ fun DashboardScreen(
 @Composable
 private fun DashboardContent(
     uiState: DashboardUiState,
+    extraTrips: List<TripEntity>,
+    avatarBitmap: ImageBitmap?,
     onSignOut: () -> Unit,
+    onProfileClick: () -> Unit,
     onTripCardClick: () -> Unit,
     onPlannerItemClick: (PlannerMenuItem) -> Unit
 ) {
     var showProfileMenu by remember { mutableStateOf(false) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
 
-    val trips = uiState.trips.ifEmpty { listOf(TripSummary()) }
-    val pagerState = rememberPagerState(pageCount = { trips.size })
-
-    val currentTrip = trips.getOrElse(pagerState.currentPage) { trips.first() }
-    val currentPlannerItems = remember(currentTrip) { buildPlannerItems(currentTrip) }
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text("Log Out") },
+            text = { Text("Are you sure you want to log out?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutDialog = false
+                        onSignOut()
+                    }
+                ) {
+                    Text("Log Out", color = Color(0xFFD92D20))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -139,13 +210,12 @@ private fun DashboardContent(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
-                .padding(vertical = 12.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            // Top bar: profile avatar aligned to the right
+            // Top bar: profile avatar with sign-out menu
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -158,12 +228,21 @@ private fun DashboardContent(
                             .clickable { showProfileMenu = true },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Person,
-                            contentDescription = "Profile",
-                            tint = DashboardColors.SecondaryText,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        if (avatarBitmap != null) {
+                            Image(
+                                bitmap = avatarBitmap,
+                                contentDescription = "Profile",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.Person,
+                                contentDescription = "Profile",
+                                tint = DashboardColors.SecondaryText,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
 
                     DropdownMenu(
@@ -176,113 +255,106 @@ private fun DashboardContent(
                             enabled = false
                         )
                         DropdownMenuItem(
-                            text = { Text("Log Out") },
+                            text = { Text("Profile") },
                             onClick = {
                                 showProfileMenu = false
-                                onSignOut()
+                                onProfileClick()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Log Out",
+                                    color = Color(0xFFD92D20)
+                                )
+                            },
+                            onClick = {
+                                showProfileMenu = false
+                                showLogoutDialog = true
                             }
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Greeting header
-            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                Text(
-                    text = "Hello , ${uiState.username}!",
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DashboardColors.PrimaryText
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Where to go next?",
-                    fontSize = 14.sp,
-                    color = DashboardColors.SecondaryText
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Swipeable Cloud Trip Cards Carousel
-            HorizontalPager(
-                state = pagerState,
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                pageSpacing = 12.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) { page ->
-                TripSummaryCard(
-                    trip = trips[page],
-                    onClick = onTripCardClick
-                )
-            }
-
-            // Animated page indicator dots when multiple trips exist
-            if (trips.size > 1) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    repeat(trips.size) { index ->
-                        val isSelected = pagerState.currentPage == index
-                        val dotWidth by animateDpAsState(
-                            targetValue = if (isSelected) 16.dp else 6.dp,
-                            label = "dotWidth"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 3.dp)
-                                .height(6.dp)
-                                .width(dotWidth)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isSelected) DashboardColors.PrimaryText
-                                    else DashboardColors.SecondaryText.copy(alpha = 0.35f)
-                                )
-                        )
-                    }
-                }
-            }
+            Text(
+                text = "Hello , ${uiState.username}!",
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                color = DashboardColors.PrimaryText
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Where to go next?",
+                fontSize = 14.sp,
+                color = DashboardColors.SecondaryText
+            )
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Your Trip Planner section (updates dynamically per swiped trip)
-            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                Text(
-                    text = "Your Trip Planner",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DashboardColors.PrimaryText
-                )
+            // Scrollable Trip Summary Cards
+            val hasMultipleSummaries = extraTrips.isNotEmpty()
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    TripSummaryCard(
+                        trip = uiState.activeTrip,
+                        onClick = onTripCardClick,
+                        modifier = if (hasMultipleSummaries) {
+                            Modifier.fillParentMaxWidth(0.92f)
+                        } else {
+                            Modifier.fillParentMaxWidth()
+                        }
+                    )
+                }
+                items(extraTrips) { extraTrip ->
+                    ExtraTripSummaryCard(
+                        trip = extraTrip,
+                        onClick = onTripCardClick,
+                        modifier = Modifier.fillParentMaxWidth(0.92f)
+                    )
+                }
+            }
 
-                Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(28.dp))
 
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    currentPlannerItems.chunked(2).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            rowItems.forEach { item ->
-                                PlannerFeatureCard(
-                                    item = item,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { onPlannerItemClick(item) }
-                                )
-                            }
-                            if (rowItems.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
+            // Your Trip Planner section
+            Text(
+                text = "Your Trip Planner",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = DashboardColors.PrimaryText
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 2-column x 3-row grid of clickable planner buttons
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                uiState.plannerItems.chunked(2).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        rowItems.forEach { item ->
+                            PlannerFeatureCard(
+                                item = item,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onPlannerItemClick(item) }
+                            )
+                        }
+                        if (rowItems.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(28.dp))
 
             Text(
                 text = "A little structure. A lot of freedom.",
@@ -291,7 +363,7 @@ private fun DashboardContent(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .padding(bottom = 16.dp)
             )
         }
     }
@@ -301,11 +373,54 @@ private fun DashboardContent(
 @Composable
 private fun TripSummaryCard(
     trip: TripSummary,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    TripSummaryCardShell(
+        title = trip.title,
+        subtitle = "${trip.location} · ${trip.dateRange}",
+        badges = trip.statusBadges(),
+        onClick = onClick,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun ExtraTripSummaryCard(
+    trip: TripEntity,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val dateRange = TripDateUtils.formatDateRange(trip.startDate, trip.endDate)
+    val countdown = TripDateUtils.countdownText(trip.startDate, trip.endDate)
+    val formattedBudget = NumberFormat.getNumberInstance(Locale.US).format(trip.budgetAmount.toLong())
+    val badges = buildList {
+        if (countdown.isNotBlank()) {
+            add(TripStatusBadge(label = countdown, tone = ChipTone.INFO))
+        }
+        add(TripStatusBadge(label = "Budget RM $formattedBudget", tone = ChipTone.INFO))
+    }
+
+    TripSummaryCardShell(
+        title = trip.title,
+        subtitle = "${trip.location} · $dateRange",
+        badges = badges,
+        onClick = onClick,
+        modifier = modifier
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TripSummaryCardShell(
+    title: String,
+    subtitle: String,
+    badges: List<TripStatusBadge>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = DashboardColors.CardBackground),
@@ -338,18 +453,29 @@ private fun TripSummaryCard(
                 Spacer(modifier = Modifier.width(12.dp))
 
                 Text(
-                    text = trip.title,
+                    text = title,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = DashboardColors.PrimaryText,
                     modifier = Modifier.weight(1f)
                 )
+
+                IconButton(
+                    onClick = onClick,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreHoriz,
+                        contentDescription = "Trip options",
+                        tint = DashboardColors.SecondaryText
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "${trip.location} · ${trip.dateRange}",
+                text = subtitle,
                 fontSize = 13.sp,
                 color = DashboardColors.SecondaryText,
                 modifier = Modifier.padding(start = 18.dp)
@@ -361,7 +487,7 @@ private fun TripSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                trip.statusBadges().forEach { badge ->
+                badges.forEach { badge ->
                     StatusChip(badge = badge)
                 }
             }
@@ -480,37 +606,11 @@ private fun PlannerCategory.toIcon(): ImageVector = when (this) {
 private fun DashboardPreview() {
     Travel_PlannerTheme {
         DashboardContent(
-            uiState = DashboardUiState(
-                username = "Alice",
-                trips = listOf(
-                    TripSummary(
-                        title = "Penang Weekend",
-                        location = "George Town, Penang",
-                        dateRange = "Apr 12–17",
-                        status = "ongoing",
-                        plansSummary = "3 plans on Monday",
-                        packingSummary = "1 trip not packed",
-                        remainingBudget = "RM53,600 remaining",
-                        bookingsCount = 3,
-                        activitiesCount = 4,
-                        alertsCount = 1
-                    ),
-                    TripSummary(
-                        title = "Kyoto Autumn",
-                        location = "Kyoto, Japan",
-                        dateRange = "Nov 10–16",
-                        status = "upcoming",
-                        isPlanned = true,
-                        plansSummary = "5 plans scheduled",
-                        packingSummary = "4 items not packed",
-                        remainingBudget = "RM8,200 remaining",
-                        bookingsCount = 2,
-                        activitiesCount = 6,
-                        alertsCount = 0
-                    )
-                )
-            ),
+            uiState = DashboardUiState(username = "Alice"),
+            extraTrips = emptyList(),
+            avatarBitmap = null,
             onSignOut = {},
+            onProfileClick = {},
             onTripCardClick = {},
             onPlannerItemClick = {}
         )

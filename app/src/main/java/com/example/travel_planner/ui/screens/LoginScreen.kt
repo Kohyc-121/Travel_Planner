@@ -66,6 +66,7 @@ fun LoginScreen(
     var passwordInput by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
+    var loginErrorMessage by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -259,7 +260,27 @@ fun LoginScreen(
                     enabled = !isLoading
                 )
 
-                Spacer(modifier = Modifier.height(26.dp))
+                Spacer(modifier = Modifier.height(16.dp))
+
+                if (loginErrorMessage != null) {
+                    Surface(
+                        color = Color(0xFFFDECEC),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                    ) {
+                        Text(
+                            text = loginErrorMessage.orEmpty(),
+                            color = Color(0xFFD92D20),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
 
                 // Sign in Pill Button with Right Arrow
                 Button(
@@ -268,12 +289,15 @@ fun LoginScreen(
                         val password = passwordInput.trim()
 
                         if (email.isEmpty() || password.isEmpty()) {
+                            val msg = "Login unsuccessful. Please fill in both email and password."
+                            loginErrorMessage = msg
                             coroutineScope.launch {
-                                snackbarHostState.showSnackbar("Please fill in both email and password.")
+                                snackbarHostState.showSnackbar(msg)
                             }
                             return@Button
                         }
 
+                        loginErrorMessage = null
                         isLoading = true
                         coroutineScope.launch {
                             try {
@@ -285,25 +309,33 @@ fun LoginScreen(
                                 onNavigateToDashboard()
                             } catch (e: AuthRestException) {
                                 Log.e("Login", "AuthRestException: ${e.error} / ${e.description}", e)
-                                val msg = e.description ?: e.error ?: "Invalid credentials."
+                                val detail = e.description ?: e.error ?: "Invalid email or password."
+                                val msg = "Login unsuccessful. $detail"
+                                loginErrorMessage = msg
                                 snackbarHostState.showSnackbar(msg)
                             } catch (e: RestException) {
                                 Log.e("Login", "RestException: ${e.message}", e)
-                                snackbarHostState.showSnackbar(e.message ?: "Server error during login.")
+                                val msg = "Login unsuccessful. ${e.message ?: "Server error during login."}"
+                                loginErrorMessage = msg
+                                snackbarHostState.showSnackbar(msg)
                             } catch (e: HttpRequestException) {
                                 Log.e("Login", "HttpRequestException: ${e.message}", e)
                                 val causeMsg = e.cause?.localizedMessage ?: e.localizedMessage
-                                if (causeMsg?.contains("Unable to resolve host", ignoreCase = true) == true ||
+                                val msg = if (causeMsg?.contains("Unable to resolve host", ignoreCase = true) == true ||
                                     causeMsg?.contains("ConnectException", ignoreCase = true) == true) {
-                                    snackbarHostState.showSnackbar("Cannot connect to server. Check your internet connection.")
+                                    "Login unsuccessful. Cannot connect to server. Check your internet connection."
                                 } else if (causeMsg?.contains("timeout", ignoreCase = true) == true) {
-                                    snackbarHostState.showSnackbar("Connection timed out. Please try again.")
+                                    "Login unsuccessful. Connection timed out. Please try again."
                                 } else {
-                                    snackbarHostState.showSnackbar(causeMsg ?: "Network error. Please try again.")
+                                    "Login unsuccessful. ${causeMsg ?: "Network error. Please try again."}"
                                 }
+                                loginErrorMessage = msg
+                                snackbarHostState.showSnackbar(msg)
                             } catch (e: Exception) {
                                 Log.e("Login", "Generic Exception: ${e.message}", e)
-                                snackbarHostState.showSnackbar(e.localizedMessage ?: "Login failed. Check your credentials.")
+                                val msg = "Login unsuccessful. ${e.localizedMessage ?: "Please check your credentials."}"
+                                loginErrorMessage = msg
+                                snackbarHostState.showSnackbar(msg)
                             } finally {
                                 isLoading = false
                             }

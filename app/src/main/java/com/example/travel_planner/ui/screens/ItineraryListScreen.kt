@@ -75,7 +75,7 @@ fun ItineraryListScreen(
                 .padding(horizontal = 24.dp)
         ) {
             Text(
-                text = "Activity",
+                text = "Itinerary",
                 fontSize = 34.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextDark
@@ -170,7 +170,7 @@ private fun ItineraryTripCard(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.ConfirmationNumber,
-                        contentDescription = "Activity",
+                        contentDescription = "Itinerary",
                         tint = iconTintColor,
                         modifier = Modifier.size(22.dp)
                     )
@@ -182,7 +182,7 @@ private fun ItineraryTripCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Activity",
+                        text = "Itinerary",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = titleColor

@@ -100,7 +100,7 @@ fun WelcomeScreen(
 
                 // Subtitle
                 Text(
-                    text = "Plan · Book · Explore",
+                    text = "TRAVEL WELL. PLAN LESS.",
                     fontSize = 16.sp,
                     color = Color.White.copy(alpha =
                         0.85f),

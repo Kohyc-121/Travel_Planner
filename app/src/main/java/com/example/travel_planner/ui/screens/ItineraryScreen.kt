@@ -162,7 +162,7 @@ fun ItineraryScreen(
                 .padding(horizontal = 24.dp)
         ) {
             // Title
-            Text("Activity", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = TextDark)
+            Text("Itinerary", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = TextDark)
             Spacer(Modifier.height(4.dp))
             if (tripLocation.isNotEmpty()) {
                 Text(
