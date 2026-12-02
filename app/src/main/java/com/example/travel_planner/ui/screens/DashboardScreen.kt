@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.ConfirmationNumber
@@ -36,11 +35,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,9 +51,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.travel_planner.data.ChipTone
 import com.example.travel_planner.data.DashboardRepository
 import com.example.travel_planner.data.DashboardUiState
@@ -66,7 +66,6 @@ import com.example.travel_planner.data.TripStatusBadge
 import com.example.travel_planner.data.TripSummary
 import com.example.travel_planner.data.buildPlannerItems
 import com.example.travel_planner.navigation.AppDestination
-import com.example.travel_planner.ui.theme.Travel_PlannerTheme
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.launch
 
@@ -96,10 +95,21 @@ fun DashboardScreen(
     onNavigateBack: () -> Unit = {}
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
     var uiState by remember { mutableStateOf(DashboardUiState(isLoading = true)) }
 
-    LaunchedEffect(Unit) {
-        uiState = DashboardRepository.loadDashboardData()
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                coroutineScope.launch {
+                    uiState = DashboardRepository.loadDashboardData()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     DashboardContent(
@@ -346,7 +356,6 @@ private fun TripSummaryCard(
                     color = DashboardColors.PrimaryText,
                     modifier = Modifier.weight(1f)
                 )
-
             }
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -477,4 +486,3 @@ private fun PlannerCategory.toIcon(): ImageVector = when (this) {
     PlannerCategory.ACTIVITY -> Icons.Outlined.ConfirmationNumber
     PlannerCategory.DOCUMENTS -> Icons.Outlined.Description
 }
-

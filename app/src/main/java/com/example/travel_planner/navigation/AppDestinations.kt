@@ -28,8 +28,19 @@ sealed class AppDestination(val route: String) {
         fun createRoute(tripId: String) = "trip_packing_detail_route/$tripId"
     }
 
+    // Booking routes
     data object Bookings : AppDestination("bookings_route")
-    data object Activity : AppDestination("activity_route")
+    data object TripBookings : AppDestination("trip_bookings_route/{tripId}") {
+        fun createRoute(tripId: String) = "trip_bookings_route/$tripId"
+    }
+    data object AddBooking : AppDestination("add_booking_route/{tripId}") {
+        fun createRoute(tripId: String) = "add_booking_route/$tripId"
+    }
+    data object EditBooking : AppDestination("edit_booking_route/{bookingId}") {
+        fun createRoute(bookingId: String) = "edit_booking_route/$bookingId"
+    }
+
+    // Itinerary
     data object TripItinerary : AppDestination("trip_itinerary_route/{tripId}") {
         fun createRoute(tripId: String) = "trip_itinerary_route/$tripId"
     }
