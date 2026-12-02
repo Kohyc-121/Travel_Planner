@@ -38,7 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,11 +51,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.travel_planner.data.ChipTone
 import com.example.travel_planner.data.DashboardRepository
 import com.example.travel_planner.data.DashboardUiState
@@ -66,6 +64,7 @@ import com.example.travel_planner.data.TripStatusBadge
 import com.example.travel_planner.data.TripSummary
 import com.example.travel_planner.data.buildPlannerItems
 import com.example.travel_planner.navigation.AppDestination
+import com.example.travel_planner.ui.theme.Travel_PlannerTheme
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.launch
 
@@ -95,21 +94,10 @@ fun DashboardScreen(
     onNavigateBack: () -> Unit = {}
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val lifecycleOwner = LocalLifecycleOwner.current
     var uiState by remember { mutableStateOf(DashboardUiState(isLoading = true)) }
 
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                coroutineScope.launch {
-                    uiState = DashboardRepository.loadDashboardData()
-                }
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
+    LaunchedEffect(Unit) {
+        uiState = DashboardRepository.loadDashboardData()
     }
 
     DashboardContent(
@@ -485,4 +473,46 @@ private fun PlannerCategory.toIcon(): ImageVector = when (this) {
     PlannerCategory.BOOKINGS -> Icons.Outlined.ConfirmationNumber
     PlannerCategory.ACTIVITY -> Icons.Outlined.ConfirmationNumber
     PlannerCategory.DOCUMENTS -> Icons.Outlined.Description
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun DashboardPreview() {
+    Travel_PlannerTheme {
+        DashboardContent(
+            uiState = DashboardUiState(
+                username = "Alice",
+                trips = listOf(
+                    TripSummary(
+                        title = "Penang Weekend",
+                        location = "George Town, Penang",
+                        dateRange = "Apr 12–17",
+                        status = "ongoing",
+                        plansSummary = "3 plans on Monday",
+                        packingSummary = "1 trip not packed",
+                        remainingBudget = "RM53,600 remaining",
+                        bookingsCount = 3,
+                        activitiesCount = 4,
+                        alertsCount = 1
+                    ),
+                    TripSummary(
+                        title = "Kyoto Autumn",
+                        location = "Kyoto, Japan",
+                        dateRange = "Nov 10–16",
+                        status = "upcoming",
+                        isPlanned = true,
+                        plansSummary = "5 plans scheduled",
+                        packingSummary = "4 items not packed",
+                        remainingBudget = "RM8,200 remaining",
+                        bookingsCount = 2,
+                        activitiesCount = 6,
+                        alertsCount = 0
+                    )
+                )
+            ),
+            onSignOut = {},
+            onTripCardClick = {},
+            onPlannerItemClick = {}
+        )
+    }
 }

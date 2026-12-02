@@ -158,7 +158,7 @@ fun LoginScreen(
 
                 // Subtitle
                 Text(
-                    text = "Sign in to keep every little plan together.",
+                    text = "Login to keep every little plan together.",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     color = TextWhiteSubtle
@@ -179,7 +179,7 @@ fun LoginScreen(
                     onValueChange = { emailInput = it },
                     placeholder = {
                         Text(
-                            text = "alex.morgan@example.com",
+                            text = "Enter your email",
                             color = Color(0xFF8C98A4),
                             fontSize = 15.sp
                         )
