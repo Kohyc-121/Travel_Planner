@@ -1,0 +1,429 @@
+package com.example.travel_planner.data
+
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.TimeUnit
+
+// ---------- Booking Type Enum ----------
+
+enum class BookingCategory(val dbValue: String, val label: String) {
+    FLIGHT("flight", "Flights"),
+    STAY("stay", "Stays");
+
+    companion object {
+        fun fromDb(value: String): BookingCategory =
+            if (value.equals("stay", ignoreCase = true) || value.equals("hotel", ignoreCase = true)) {
+                STAY
+            } else {
+                FLIGHT
+            }
+    }
+}
+
+enum class BookingFilterTab(val label: String) {
+    ALL("All"),
+    FLIGHTS("Flights"),
+    STAYS("Stays")
+}
+
+data class TripBookingSummary(
+    val trip: TripEntity,
+    val totalReservations: Int,
+    val flightsCount: Int,
+    val staysCount: Int
+)
+
+// ---------- Supabase Table Entities ----------
+
+@Serializable
+data class BookingEntity(
+    @SerialName("bookingId") val bookingId: String = "",
+    @SerialName("tripId") val tripId: String,
+    @SerialName("type") val type: String = "flight", // "flight" or "stay"
+    @SerialName("provider") val provider: String = "", // Hotel Name (for Stay) or Airline
+    @SerialName("referenceNo") val referenceNo: String = "",
+    @SerialName("startDate") val startDate: String = "", // YYYY-MM-DD (Flight Date or Check-in)
+    @SerialName("endDate") val endDate: String? = null,  // YYYY-MM-DD (Check-out Date for Stay)
+    @SerialName("cost") val cost: Double = 0.0,
+
+    // Flight-specific fields
+    @SerialName("flightDirection") val flightDirection: String? = null, // "OUTBOUND FLIGHT" / "RETURN FLIGHT"
+    @SerialName("origin") val origin: String? = null,                   // e.g. "Kuala Lumpur"
+    @SerialName("destination") val destination: String? = null,         // e.g. "Pulau Penang"
+    @SerialName("departTime") val departTime: String? = null,           // e.g. "08:00"
+    @SerialName("arriveTime") val arriveTime: String? = null,           // e.g. "09:30"
+
+    // Stay / Reservation-specific fields
+    @SerialName("roomType") val roomType: String? = null,               // e.g. "Suit"
+    @SerialName("guestsCount") val guestsCount: Int? = null             // e.g. 2
+) {
+    val id: String
+        get() = bookingId
+
+    val category: BookingCategory
+        get() = BookingCategory.fromDb(type)
+
+    // Formats price like "RM 692" or "RM 2,460"
+    fun formattedPrice(currencySymbol: String = "RM"): String {
+        val formatted = NumberFormat.getNumberInstance(Locale.US).format(cost.toLong())
+        return "$currencySymbol $formatted"
+    }
+
+    // Extracts airport/city short code (e.g. "Kuala Lumpur" -> "KUL", "Pulau Penang" -> "PEN")
+    fun originShortCode(): String = BookingFormatUtils.cityToCode(origin.orEmpty())
+    fun destinationShortCode(): String = BookingFormatUtils.cityToCode(destination.orEmpty())
+
+    // Clean HH:mm display even if DB stored seconds/timezone (e.g. "08:00:00+08" -> "08:00")
+    fun cleanDepartTime(): String = BookingFormatUtils.formatTime(departTime)
+    fun cleanArriveTime(): String = BookingFormatUtils.formatTime(arriveTime)
+
+    // Calculates flight duration e.g. "1h 30m"
+    fun flightDurationText(): String =
+        BookingFormatUtils.calculateDuration(cleanDepartTime(), cleanArriveTime())
+
+    // Calculates stay nights e.g. 5
+    fun stayNightsCount(): Int =
+        BookingFormatUtils.calculateNights(startDate, endDate)
+
+    // Builds stay subtitle e.g. "5 nights · Suit · 2 guests"
+    fun stayDetailsSubtitle(): String {
+        val nights = stayNightsCount()
+        val nightsPart = if (nights == 1) "1 night" else "$nights nights"
+        val roomPart = roomType?.takeIf { it.isNotBlank() } ?: "Standard"
+        val guests = guestsCount ?: 1
+        val guestsPart = if (guests == 1) "1 guest" else "$guests guests"
+        return "$nightsPart · $roomPart · $guestsPart"
+    }
+}
+
+@Serializable
+data class BookingUpsertPayload(
+    @SerialName("tripId") val tripId: String,
+    @SerialName("type") val type: String,
+    @SerialName("provider") val provider: String,
+    @SerialName("referenceNo") val referenceNo: String,
+    @SerialName("startDate") val startDate: String,
+    @SerialName("endDate") val endDate: String? = null,
+    @SerialName("cost") val cost: Double,
+
+    // Flight fields
+    @SerialName("flightDirection") val flightDirection: String? = null,
+    @SerialName("origin") val origin: String? = null,
+    @SerialName("destination") val destination: String? = null,
+    @SerialName("departTime") val departTime: String? = null,
+    @SerialName("arriveTime") val arriveTime: String? = null,
+
+    // Stay fields
+    @SerialName("roomType") val roomType: String? = null,
+    @SerialName("guestsCount") val guestsCount: Int? = null
+)
+
+// ---------- Screen UI State ----------
+
+data class BookingsUiState(
+    val tripId: String = "",
+    val tripTitle: String = "",
+    val tripDateRange: String = "",
+    val currencySymbol: String = "RM",
+    val bookings: List<BookingEntity> = emptyList(),
+    val selectedTab: BookingFilterTab = BookingFilterTab.ALL,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null
+) {
+    val allBookings: List<BookingEntity>
+        get() = bookings
+
+    val flightsCount: Int
+        get() = bookings.count { it.category == BookingCategory.FLIGHT }
+
+    val staysCount: Int
+        get() = bookings.count { it.category == BookingCategory.STAY }
+
+    val totalCount: Int
+        get() = bookings.size
+
+    val filteredBookings: List<BookingEntity>
+        get() = when (selectedTab) {
+            BookingFilterTab.ALL -> bookings
+            BookingFilterTab.FLIGHTS -> bookings.filter { it.category == BookingCategory.FLIGHT }
+            BookingFilterTab.STAYS -> bookings.filter { it.category == BookingCategory.STAY }
+        }
+}
+
+// ---------- Formatting & Calculation Helpers ----------
+
+object BookingFormatUtils {
+    private val isoDateFormat: SimpleDateFormat
+        get() = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+
+    private val shortDateFormat: SimpleDateFormat
+        get() = SimpleDateFormat("MMM d", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+
+    // Formats "2026-04-12" -> "Apr 12"
+    fun formatShortDate(isoDate: String?): String {
+        if (isoDate.isNullOrBlank()) return ""
+        return runCatching {
+            val date = isoDateFormat.parse(isoDate) ?: return isoDate
+            shortDateFormat.format(date)
+        }.getOrDefault(isoDate)
+    }
+
+    // Safely strips seconds/timezone if present ("08:00:00+08" -> "08:00")
+    fun formatTime(rawTime: String?): String {
+        if (rawTime.isNullOrBlank()) return "--:--"
+        val clean = rawTime.trim()
+        return if (clean.length >= 5 && clean[2] == ':') clean.substring(0, 5) else clean
+    }
+
+    // Calculates duration between "08:00" and "09:30" -> "1h 30m"
+    fun calculateDuration(depart: String, arrive: String): String {
+        val dParts = depart.split(":")
+        val aParts = arrive.split(":")
+        if (dParts.size < 2 || aParts.size < 2) return ""
+
+        val dMin = (dParts[0].toIntOrNull() ?: return "") * 60 + (dParts[1].toIntOrNull() ?: return "")
+        val aMin = (aParts[0].toIntOrNull() ?: return "") * 60 + (aParts[1].toIntOrNull() ?: return "")
+
+        var diff = aMin - dMin
+        if (diff < 0) diff += 24 * 60 // Handles overnight flights
+
+        val hours = diff / 60
+        val mins = diff % 60
+        return when {
+            hours > 0 && mins > 0 -> "${hours}h ${mins}m"
+            hours > 0 -> "${hours}h"
+            else -> "${mins}m"
+        }
+    }
+
+    // Calculates nights between "2026-04-12" and "2026-04-17" -> 5
+    fun calculateNights(checkInIso: String, checkOutIso: String?): Int {
+        if (checkInIso.isBlank() || checkOutIso.isNullOrBlank()) return 1
+        return runCatching {
+            val start = isoDateFormat.parse(checkInIso)?.time ?: return 1
+            val end = isoDateFormat.parse(checkOutIso)?.time ?: return 1
+            val days = TimeUnit.MILLISECONDS.toDays(end - start).toInt()
+            days.coerceAtLeast(1)
+        }.getOrDefault(1)
+    }
+
+    // Maps common cities to 3-letter codes or falls back to first 3 letters
+    fun cityToCode(city: String): String {
+        val trimmed = city.trim()
+        if (trimmed.isEmpty()) return "---"
+        if (trimmed.length == 3 && trimmed.all { it.isLetter() }) return trimmed.uppercase()
+
+        return when (trimmed.lowercase()) {
+            "kuala lumpur" -> "KUL"
+            "pulau penang", "penang", "george town" -> "PEN"
+            "langkawi" -> "LGK"
+            "kota kinabalu" -> "BKI"
+            "kuching" -> "KCH"
+            "johor bahru" -> "JHB"
+            "singapore" -> "SIN"
+            "bangkok" -> "BKK"
+            "tokyo" -> "TYO"
+            "kyoto", "osaka" -> "KIX"
+            "seoul" -> "ICN"
+            else -> trimmed.take(3).uppercase()
+        }
+    }
+}
+
+typealias BookingUtils = BookingFormatUtils
+
+// ---------- Supabase Repository ----------
+
+object BookingsRepository {
+
+    suspend fun loadBookings(tripId: String): List<BookingEntity> = loadBookingsForTrip(tripId)
+
+    suspend fun loadBookingsForTrip(tripId: String): List<BookingEntity> = runCatching {
+        SupabaseProvider.client.postgrest["bookings"]
+            .select {
+                filter { eq("tripId", tripId) }
+                order("startDate", Order.ASCENDING)
+            }
+            .decodeList<BookingEntity>()
+    }.getOrDefault(emptyList())
+
+    suspend fun getBookingById(bookingId: String): BookingEntity? = runCatching {
+        SupabaseProvider.client.postgrest["bookings"]
+            .select { filter { eq("bookingId", bookingId) } }
+            .decodeSingleOrNull<BookingEntity>()
+    }.getOrNull()
+
+    suspend fun loadTripsBookingSummaries(): List<TripBookingSummary> = coroutineScope {
+        val trips = DashboardRepository.loadTrips()
+        trips.map { trip ->
+            async {
+                val bookings = loadBookingsForTrip(trip.id)
+                val flightsCount = bookings.count { it.category == BookingCategory.FLIGHT }
+                val staysCount = bookings.count { it.category == BookingCategory.STAY }
+                TripBookingSummary(
+                    trip = trip,
+                    totalReservations = bookings.size,
+                    flightsCount = flightsCount,
+                    staysCount = staysCount
+                )
+            }
+        }.map { it.await() }
+    }
+
+    // Create Flight Booking (from "Add Booking Record" -> Flight tab)
+    suspend fun createFlightBooking(
+        tripId: String,
+        origin: String,
+        destination: String,
+        flightDirection: String,
+        flightDate: String,
+        departTime: String,
+        arriveTime: String,
+        referenceNo: String,
+        cost: Double
+    ): Result<Unit> = addFlightBooking(
+        tripId, origin, destination, flightDirection, flightDate, departTime, arriveTime, referenceNo, cost
+    )
+
+    suspend fun addFlightBooking(
+        tripId: String,
+        origin: String,
+        destination: String,
+        flightDirection: String, // "OUTBOUND FLIGHT" or "RETURN FLIGHT"
+        flightDate: String,      // "YYYY-MM-DD"
+        departTime: String,      // "08:00"
+        arriveTime: String,      // "09:30"
+        referenceNo: String,
+        cost: Double
+    ): Result<Unit> = runCatching {
+        val payload = BookingUpsertPayload(
+            tripId = tripId,
+            type = BookingCategory.FLIGHT.dbValue,
+            provider = "$origin → $destination",
+            referenceNo = referenceNo.trim().uppercase(),
+            startDate = flightDate,
+            endDate = null,
+            cost = cost,
+            flightDirection = flightDirection.trim().uppercase(),
+            origin = origin.trim(),
+            destination = destination.trim(),
+            departTime = departTime.trim(),
+            arriveTime = arriveTime.trim()
+        )
+        SupabaseProvider.client.postgrest["bookings"].insert(payload)
+    }
+
+    // Create Stay / Reservation Booking (from "Add Booking Record" -> Reservation tab)
+    suspend fun createStayBooking(
+        tripId: String,
+        hotelName: String,
+        roomType: String,
+        guestsCount: Int,
+        checkInDate: String,
+        checkOutDate: String,
+        referenceNo: String,
+        cost: Double
+    ): Result<Unit> = addStayBooking(
+        tripId, hotelName, roomType, guestsCount, checkInDate, checkOutDate, referenceNo, cost
+    )
+
+    suspend fun addStayBooking(
+        tripId: String,
+        hotelName: String,
+        roomType: String,
+        guestsCount: Int,
+        checkInDate: String,     // "YYYY-MM-DD"
+        checkOutDate: String,    // "YYYY-MM-DD"
+        referenceNo: String,
+        cost: Double
+    ): Result<Unit> = runCatching {
+        val payload = BookingUpsertPayload(
+            tripId = tripId,
+            type = BookingCategory.STAY.dbValue,
+            provider = hotelName.trim(),
+            referenceNo = referenceNo.trim().uppercase(),
+            startDate = checkInDate,
+            endDate = checkOutDate,
+            cost = cost,
+            roomType = roomType.trim(),
+            guestsCount = guestsCount.coerceAtLeast(1)
+        )
+        SupabaseProvider.client.postgrest["bookings"].insert(payload)
+    }
+
+    // Update Flight Booking
+    suspend fun updateFlightBooking(
+        bookingId: String,
+        origin: String,
+        destination: String,
+        flightDirection: String,
+        flightDate: String,
+        departTime: String,
+        arriveTime: String,
+        referenceNo: String,
+        cost: Double
+    ): Result<Unit> = runCatching {
+        SupabaseProvider.client.postgrest["bookings"].update(
+            {
+                set("provider", "$origin → $destination")
+                set("origin", origin.trim())
+                set("destination", destination.trim())
+                set("flightDirection", flightDirection.trim().uppercase())
+                set("startDate", flightDate)
+                set("departTime", departTime.trim())
+                set("arriveTime", arriveTime.trim())
+                set("referenceNo", referenceNo.trim().uppercase())
+                set("cost", cost)
+            }
+        ) {
+            filter { eq("bookingId", bookingId) }
+        }
+    }
+
+    // Update Stay / Reservation Booking (from "Edit Booking Record" modal)
+    suspend fun updateStayBooking(
+        bookingId: String,
+        hotelName: String,
+        roomType: String,
+        guestsCount: Int,
+        checkInDate: String,
+        checkOutDate: String,
+        referenceNo: String,
+        cost: Double
+    ): Result<Unit> = runCatching {
+        SupabaseProvider.client.postgrest["bookings"].update(
+            {
+                set("provider", hotelName.trim())
+                set("roomType", roomType.trim())
+                set("guestsCount", guestsCount.coerceAtLeast(1))
+                set("startDate", checkInDate)
+                set("endDate", checkOutDate)
+                set("referenceNo", referenceNo.trim().uppercase())
+                set("cost", cost)
+            }
+        ) {
+            filter { eq("bookingId", bookingId) }
+        }
+    }
+
+    // Delete Booking
+    suspend fun deleteBooking(bookingId: String): Result<Unit> = runCatching {
+        SupabaseProvider.client.postgrest["bookings"].delete {
+            filter { eq("bookingId", bookingId) }
+        }
+    }
+}
+
+typealias BookingRepository = BookingsRepository

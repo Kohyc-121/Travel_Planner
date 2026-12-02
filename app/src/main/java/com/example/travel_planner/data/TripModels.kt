@@ -69,14 +69,6 @@ data class ExpensesEntity(
 )
 
 @Serializable
-data class BookingEntity(
-    @SerialName("id") val id: String,
-    @SerialName("trip_id") val tripId: String,
-    @SerialName("provider_name") val providerName: String,
-    @SerialName("booking_type") val bookingType: String
-)
-
-@Serializable
 data class ActivityEntity(
     @SerialName("id") val id: String,
     @SerialName("trip_id") val tripId: String,
