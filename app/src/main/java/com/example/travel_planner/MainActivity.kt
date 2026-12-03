@@ -48,6 +48,9 @@ import com.example.travel_planner.ui.screens.ProfileScreen
 import com.example.travel_planner.ui.screens.BookingListScreen
 import com.example.travel_planner.ui.screens.TripBookingsScreen
 import com.example.travel_planner.ui.screens.AddBookingScreen
+import com.example.travel_planner.ui.screens.DocumentScreen
+import com.example.travel_planner.ui.screens.AddDocumentScreen
+import com.example.travel_planner.ui.screens.EditDocumentScreen
 import com.example.travel_planner.ui.screens.EditBookingScreen
 
 class MainActivity : ComponentActivity() {
@@ -282,7 +285,32 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     composable(AppDestination.Documents.route) {
-                        PlannerPlaceholderScreen(title = "Documents", onBack = { navController.popBackStack() })
+                        DocumentScreen(
+                            onNavigateBack = { navController.popBackStack() },
+                            onAddDocumentClick = {
+                                navController.navigate(AppDestination.AddDocument.route)
+                            },
+                            onEditDocumentClick = { doc ->
+                                navController.navigate(AppDestination.EditDocument.createRoute(doc.documentId))
+                            }
+                        )
+                    }
+
+                    composable(AppDestination.AddDocument.route) {
+                        AddDocumentScreen(
+                            onNavigateBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(
+                        route = AppDestination.EditDocument.route,
+                        arguments = listOf(navArgument("documentId") { type = NavType.LongType })
+                    ) { backStackEntry ->
+                        val documentId = backStackEntry.arguments?.getLong("documentId") ?: 0L
+                        EditDocumentScreen(
+                            documentId = documentId,
+                            onNavigateBack = { navController.popBackStack() }
+                        )
                     }
 
                     composable(AppDestination.Profile.route) {

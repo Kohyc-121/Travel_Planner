@@ -47,4 +47,8 @@ sealed class AppDestination(val route: String) {
         fun createRoute(tripId: String) = "trip_itinerary_route/$tripId"
     }
     data object Documents : AppDestination("documents_route")
+    data object AddDocument : AppDestination("add_document_route")
+    data object EditDocument : AppDestination("edit_document_route/{documentId}") {
+        fun createRoute(documentId: Long) = "edit_document_route/$documentId"
+    }
 }
