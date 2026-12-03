@@ -584,9 +584,9 @@ fun PackingItemDialog(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Label: Essentials Name
+                // Label: Item Name
                 Text(
-                    text = "Essentials Name",
+                    text = "Item Name",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = TextDark
@@ -595,7 +595,7 @@ fun PackingItemDialog(
                 OutlinedTextField(
                     value = itemName,
                     onValueChange = { itemName = it },
-                    placeholder = { Text("ToothBrush", color = TextMuted, fontSize = 15.sp) },
+                    placeholder = { Text("e.g. Jacket, Power Bank, Passport", color = TextMuted, fontSize = 14.sp) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -690,7 +690,7 @@ fun PackingItemDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    placeholder = { Text("bring two", color = TextMuted, fontSize = 15.sp) },
+                    placeholder = { Text("e.g. 2 sets, pack in carry-on bag", color = TextMuted, fontSize = 14.sp) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(80.dp),

@@ -244,6 +244,7 @@ internal fun BookingFormScreen(
 
     // Dropdown & Dialog states
     var showDirectionDropdown by remember { mutableStateOf(false) }
+    var showRoomDropdown by remember { mutableStateOf(false) }
     var showGuestsDropdown by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
@@ -391,7 +392,7 @@ internal fun BookingFormScreen(
                                     BookingOutlinedField(
                                         value = origin,
                                         onValueChange = { origin = it },
-                                        placeholder = "Kuala Lumpur",
+                                        placeholder = "Origin",
                                         enabled = !isBusy
                                     )
                                 }
@@ -410,7 +411,7 @@ internal fun BookingFormScreen(
                                     BookingOutlinedField(
                                         value = destination,
                                         onValueChange = { destination = it },
-                                        placeholder = "Pulau Penang",
+                                        placeholder = "Destination ",
                                         enabled = !isBusy
                                     )
                                 }
@@ -472,7 +473,7 @@ internal fun BookingFormScreen(
                                     BookingFieldLabel("Depart")
                                     BookingSelectorBox(
                                         text = departTime,
-                                        placeholder = "08:00",
+                                        placeholder = "Select time",
                                         showDropdownIcon = false,
                                         enabled = !isBusy,
                                         onClick = {
@@ -485,7 +486,7 @@ internal fun BookingFormScreen(
                                     BookingFieldLabel("Arrive")
                                     BookingSelectorBox(
                                         text = arriveTime,
-                                        placeholder = "09:30",
+                                        placeholder = "Select time",
                                         showDropdownIcon = false,
                                         enabled = !isBusy,
                                         onClick = {
@@ -500,7 +501,7 @@ internal fun BookingFormScreen(
                             BookingOutlinedField(
                                 value = hotelName,
                                 onValueChange = { hotelName = it },
-                                placeholder = "Jen Hotel",
+                                placeholder = "Enter hotel name",
                                 enabled = !isBusy
                             )
 
@@ -513,12 +514,37 @@ internal fun BookingFormScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     BookingFieldLabel("Room")
-                                    BookingOutlinedField(
-                                        value = roomType,
-                                        onValueChange = { roomType = it },
-                                        placeholder = "Suite",
-                                        enabled = !isBusy
-                                    )
+                                    Box {
+                                        BookingSelectorBox(
+                                            text = roomType,
+                                            placeholder = "Select room type",
+                                            enabled = !isBusy,
+                                            onClick = { showRoomDropdown = true }
+                                        )
+
+                                        DropdownMenu(
+                                            expanded = showRoomDropdown,
+                                            onDismissRequest = { showRoomDropdown = false }
+                                        ) {
+                                            listOf(
+                                                "Standard Room",
+                                                "Deluxe Room",
+                                                "Suite",
+                                                "Executive Suite",
+                                                "Family Room",
+                                                "Penthouse",
+                                                "Villa"
+                                            ).forEach { option ->
+                                                DropdownMenuItem(
+                                                    text = { Text(option) },
+                                                    onClick = {
+                                                        roomType = option
+                                                        showRoomDropdown = false
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
 
                                 Column(modifier = Modifier.weight(1f)) {
@@ -526,7 +552,7 @@ internal fun BookingFormScreen(
                                     Box {
                                         BookingSelectorBox(
                                             text = if (guestsCount == 1) "1 guest" else "$guestsCount guests",
-                                            placeholder = "2 guests",
+                                            placeholder = "Select guests",
                                             enabled = !isBusy,
                                             onClick = { showGuestsDropdown = true }
                                         )
@@ -605,7 +631,7 @@ internal fun BookingFormScreen(
                                 BookingOutlinedField(
                                     value = referenceNo,
                                     onValueChange = { referenceNo = it },
-                                    placeholder = "RM8K2F",
+                                    placeholder = "Enter booking ref",
                                     enabled = !isBusy
                                 )
                             }
@@ -619,7 +645,7 @@ internal fun BookingFormScreen(
                                             priceText = input
                                         }
                                     },
-                                    placeholder = "692",
+                                    placeholder = "0.00",
                                     prefixText = "RM ",
                                     keyboardType = KeyboardType.Decimal,
                                     enabled = !isBusy

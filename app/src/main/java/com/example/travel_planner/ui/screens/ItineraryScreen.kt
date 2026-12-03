@@ -487,7 +487,7 @@ private fun ActivityDialog(
                 OutlinedTextField(
                     value           = time,
                     onValueChange   = { time = it },
-                    placeholder     = { Text("e.g. 09:30 a.m.", color = TextMuted) },
+                    placeholder     = { Text("Select or enter time", color = TextMuted) },
                     singleLine      = true,
                     modifier        = Modifier.fillMaxWidth(),
                     shape           = RoundedCornerShape(14.dp),
@@ -507,7 +507,7 @@ private fun ActivityDialog(
                 OutlinedTextField(
                     value           = place,
                     onValueChange   = { place = it },
-                    placeholder     = { Text("e.g. Penang Airport", color = TextMuted) },
+                    placeholder     = { Text("Enter activity or location", color = TextMuted) },
                     singleLine      = true,
                     modifier        = Modifier.fillMaxWidth(),
                     shape           = RoundedCornerShape(14.dp),
@@ -527,7 +527,7 @@ private fun ActivityDialog(
                 OutlinedTextField(
                     value           = notes,
                     onValueChange   = { notes = it },
-                    placeholder     = { Text("e.g. Check in luggage", color = TextMuted) },
+                    placeholder     = { Text("Enter notes (optional)", color = TextMuted) },
                     modifier        = Modifier.fillMaxWidth().height(90.dp),
                     shape           = RoundedCornerShape(14.dp),
                     colors          = OutlinedTextFieldDefaults.colors(

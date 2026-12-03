@@ -213,7 +213,7 @@ internal fun TripFormScreen(
                 RoundedFormTextField(
                     value = title,
                     onValueChange = { title = it },
-                    placeholder = "Penang Weekend",
+                    placeholder = "e.g. Summer Vacation, Tokyo Trip",
                     enabled = !isBusy
                 )
 
@@ -223,7 +223,7 @@ internal fun TripFormScreen(
                 RoundedFormTextField(
                     value = location,
                     onValueChange = { location = it },
-                    placeholder = "George Town, Penang",
+                    placeholder = "e.g. Tokyo, Japan or Paris, France",
                     enabled = !isBusy
                 )
 
@@ -264,7 +264,7 @@ internal fun TripFormScreen(
                             budgetText = input
                         }
                     },
-                    placeholder = "1200.00",
+                    placeholder = "e.g. 1500.00",
                     keyboardType = KeyboardType.Decimal,
                     enabled = !isBusy
                 )

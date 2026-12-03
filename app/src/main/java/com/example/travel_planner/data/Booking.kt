@@ -1,5 +1,6 @@
 package com.example.travel_planner.data
 
+import android.util.Log
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.coroutines.async
@@ -247,22 +248,28 @@ typealias BookingUtils = BookingFormatUtils
 // ---------- Supabase Repository ----------
 
 object BookingsRepository {
+    private const val TAG = "BookingsRepository"
+    private const val TABLE_NAME = "Booking"
 
     suspend fun loadBookings(tripId: String): List<BookingEntity> = loadBookingsForTrip(tripId)
 
     suspend fun loadBookingsForTrip(tripId: String): List<BookingEntity> = runCatching {
-        SupabaseProvider.client.postgrest["bookings"]
+        SupabaseProvider.client.postgrest[TABLE_NAME]
             .select {
                 filter { eq("tripId", tripId) }
                 order("startDate", Order.ASCENDING)
             }
             .decodeList<BookingEntity>()
+    }.onFailure { err ->
+        Log.e(TAG, "Failed to load bookings for tripId=$tripId: ${err.message}", err)
     }.getOrDefault(emptyList())
 
     suspend fun getBookingById(bookingId: String): BookingEntity? = runCatching {
-        SupabaseProvider.client.postgrest["bookings"]
+        SupabaseProvider.client.postgrest[TABLE_NAME]
             .select { filter { eq("bookingId", bookingId) } }
             .decodeSingleOrNull<BookingEntity>()
+    }.onFailure { err ->
+        Log.e(TAG, "Failed to fetch bookingId=$bookingId: ${err.message}", err)
     }.getOrNull()
 
     suspend fun loadTripsBookingSummaries(): List<TripBookingSummary> = coroutineScope {
@@ -301,10 +308,10 @@ object BookingsRepository {
         tripId: String,
         origin: String,
         destination: String,
-        flightDirection: String, // "OUTBOUND FLIGHT" or "RETURN FLIGHT"
-        flightDate: String,      // "YYYY-MM-DD"
-        departTime: String,      // "08:00"
-        arriveTime: String,      // "09:30"
+        flightDirection: String,
+        flightDate: String,
+        departTime: String,
+        arriveTime: String,
         referenceNo: String,
         cost: Double
     ): Result<Unit> = runCatching {
@@ -322,7 +329,10 @@ object BookingsRepository {
             departTime = departTime.trim(),
             arriveTime = arriveTime.trim()
         )
-        SupabaseProvider.client.postgrest["bookings"].insert(payload)
+        SupabaseProvider.client.postgrest[TABLE_NAME].insert(payload)
+        Unit
+    }.onFailure { err ->
+        Log.e(TAG, "Failed to add flight booking: ${err.message}", err)
     }
 
     // Create Stay / Reservation Booking (from "Add Booking Record" -> Reservation tab)
@@ -360,7 +370,10 @@ object BookingsRepository {
             roomType = roomType.trim(),
             guestsCount = guestsCount.coerceAtLeast(1)
         )
-        SupabaseProvider.client.postgrest["bookings"].insert(payload)
+        SupabaseProvider.client.postgrest[TABLE_NAME].insert(payload)
+        Unit
+    }.onFailure { err ->
+        Log.e(TAG, "Failed to add stay booking: ${err.message}", err)
     }
 
     // Update Flight Booking
@@ -375,7 +388,7 @@ object BookingsRepository {
         referenceNo: String,
         cost: Double
     ): Result<Unit> = runCatching {
-        SupabaseProvider.client.postgrest["bookings"].update(
+        SupabaseProvider.client.postgrest[TABLE_NAME].update(
             {
                 set("provider", "$origin → $destination")
                 set("origin", origin.trim())
@@ -390,6 +403,9 @@ object BookingsRepository {
         ) {
             filter { eq("bookingId", bookingId) }
         }
+        Unit
+    }.onFailure { err ->
+        Log.e(TAG, "Failed to update flight bookingId=$bookingId: ${err.message}", err)
     }
 
     // Update Stay / Reservation Booking (from "Edit Booking Record" modal)
@@ -403,7 +419,7 @@ object BookingsRepository {
         referenceNo: String,
         cost: Double
     ): Result<Unit> = runCatching {
-        SupabaseProvider.client.postgrest["bookings"].update(
+        SupabaseProvider.client.postgrest[TABLE_NAME].update(
             {
                 set("provider", hotelName.trim())
                 set("roomType", roomType.trim())
@@ -416,13 +432,18 @@ object BookingsRepository {
         ) {
             filter { eq("bookingId", bookingId) }
         }
+        Unit
+    }.onFailure { err ->
+        Log.e(TAG, "Failed to update stay bookingId=$bookingId: ${err.message}", err)
     }
 
-    // Delete Booking
     suspend fun deleteBooking(bookingId: String): Result<Unit> = runCatching {
-        SupabaseProvider.client.postgrest["bookings"].delete {
+        SupabaseProvider.client.postgrest[TABLE_NAME].delete {
             filter { eq("bookingId", bookingId) }
         }
+        Unit
+    }.onFailure { err ->
+        Log.e(TAG, "Failed to delete bookingId=$bookingId: ${err.message}", err)
     }
 }
 

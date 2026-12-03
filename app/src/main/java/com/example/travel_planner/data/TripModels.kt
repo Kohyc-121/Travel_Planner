@@ -315,11 +315,7 @@ object DashboardRepository {
             }.getOrDefault(emptyList())
         }
         val bookingsDeferred = async {
-            runCatching {
-                SupabaseProvider.client.postgrest["bookings"]
-                    .select { filter { eq("trip_id", trip.id) } }
-                    .decodeList<BookingEntity>()
-            }.getOrDefault(emptyList())
+            BookingsRepository.loadBookingsForTrip(trip.id)
         }
         val activitiesDeferred = async {
             runCatching {

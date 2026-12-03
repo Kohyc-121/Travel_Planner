@@ -362,12 +362,7 @@ internal fun DocumentFormScreen(
                             singleLine = true,
                             placeholder = {
                                 Text(
-                                    text = when (selectedCategory) {
-                                        DocumentCategory.PASSPORT -> "e.g. A12345678"
-                                        DocumentCategory.INSURANCE -> "e.g. POL-987654"
-                                        DocumentCategory.VISA -> "e.g. V-2026-881"
-                                        DocumentCategory.ARRIVAL_CARDS -> "e.g. MDAC-44210"
-                                    },
+                                    text = "Enter document number",
                                     fontSize = 13.sp,
                                     color = DocumentFormColors.SecondaryText.copy(alpha = 0.6f)
                                 )

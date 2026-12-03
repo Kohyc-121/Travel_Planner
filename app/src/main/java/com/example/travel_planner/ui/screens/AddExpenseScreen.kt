@@ -240,7 +240,7 @@ internal fun ExpenseFormScreen(
                         ExpenseOutlinedField(
                             value = title,
                             onValueChange = { title = it },
-                            placeholder = "Beverage",
+                            placeholder = "e.g. Dinner, Coffee, Taxi",
                             enabled = !isBusy
                         )
 
@@ -254,7 +254,7 @@ internal fun ExpenseFormScreen(
                                     priceText = input
                                 }
                             },
-                            placeholder = "12.90",
+                            placeholder = "e.g. 25.00",
                             prefixText = "RM ",
                             keyboardType = KeyboardType.Decimal,
                             enabled = !isBusy
@@ -309,7 +309,7 @@ internal fun ExpenseFormScreen(
                         ExpenseOutlinedField(
                             value = note,
                             onValueChange = { note = it },
-                            placeholder = "Sushi Zenmai",
+                            placeholder = "e.g. Local Cafe, Station",
                             enabled = !isBusy
                         )
                     }
