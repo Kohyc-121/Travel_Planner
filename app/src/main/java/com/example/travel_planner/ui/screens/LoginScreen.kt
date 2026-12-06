@@ -208,6 +208,7 @@ fun LoginScreen(
                         errorBorderColor = Color(0xFFFF6B6B),
                         focusedContainerColor = FieldBg,
                         unfocusedContainerColor = FieldBg,
+                        errorContainerColor = FieldBg,
                         cursorColor = TealPrimary
                     ),
                     enabled = !isLoading
@@ -276,6 +277,7 @@ fun LoginScreen(
                         errorBorderColor = Color(0xFFFF6B6B),
                         focusedContainerColor = FieldBg,
                         unfocusedContainerColor = FieldBg,
+                        errorContainerColor = FieldBg,
                         cursorColor = TealPrimary
                     ),
                     enabled = !isLoading
@@ -290,27 +292,7 @@ fun LoginScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                if (loginErrorMessage != null) {
-                    Surface(
-                        color = Color(0xFFFDECEC),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp)
-                    ) {
-                        Text(
-                            text = loginErrorMessage.orEmpty(),
-                            color = Color(0xFFD92D20),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                        )
-                    }
-                } else {
-                    Spacer(modifier = Modifier.height(10.dp))
-                }
+                Spacer(modifier = Modifier.height(26.dp))
 
                 // log in Pill Button
                 Button(
@@ -354,35 +336,26 @@ fun LoginScreen(
                                 }
                                 val combined = "$rawMsg $desc"
 
-                                val msg = when {
-                                    combined.contains("wrong password") || combined.contains("incorrect password") -> {
-                                        passwordError = "Wrong password. Please try again."
-                                        "Wrong password. Please try again."
-                                    }
+                                when {
                                     combined.contains("not found") || combined.contains("user not found") || combined.contains("no account") -> {
                                         emailError = "Account not found. Please register first."
-                                        "Account not found. Please register first."
+                                    }
+                                    combined.contains("wrong password") || combined.contains("incorrect password") -> {
+                                        passwordError = "Wrong password. Please try again."
                                     }
                                     combined.contains("unconfirmed") || combined.contains("confirm") -> {
                                         emailError = "Please verify your email before logging in."
-                                        "Please verify your email before logging in."
-                                    }
-                                    combined.contains("too many requests") || combined.contains("rate limit") -> {
-                                        "Too many login attempts. Please wait a moment and try again."
                                     }
                                     err is AuthRestException || combined.contains("invalid_credentials") || combined.contains("invalid login credentials") -> {
-                                        passwordError = "Invalid email or wrong password."
-                                        "Invalid email or wrong password. Please check your credentials."
+                                        passwordError = "Wrong password. Please try again."
                                     }
                                     err is HttpRequestException || combined.contains("connectexception") || combined.contains("unable to resolve host") || combined.contains("timeout") -> {
-                                        "Network error. Check your connection and try again."
+                                        passwordError = "Network error. Check your connection and try again."
                                     }
                                     else -> {
-                                        "Login failed. Please try again."
+                                        passwordError = "Login failed. Please try again."
                                     }
                                 }
-                                loginErrorMessage = msg
-                                snackbarHostState.showSnackbar(msg)
                             }
                         }
                     },

@@ -53,18 +53,32 @@ object AuthRepository {
             return Result.failure(IllegalArgumentException("Please fill in both email and password."))
         }
 
-        // Support logging in via Username or Email
-        val targetEmail = if (!trimmedInput.contains("@")) {
-            val resolvedEmail = runCatching {
-                SupabaseProvider.client.postgrest["profiles"]
-                    .select { filter { eq("username", trimmedInput) } }
-                    .decodeSingleOrNull<UserProfile>()
-                    ?.email
-            }.getOrNull()
-            resolvedEmail ?: trimmedInput
-        } else {
-            trimmedInput
+        // Check the 'profiles' table first to verify whether the email or username exists
+        val profileResult = runCatching {
+            SupabaseProvider.client.postgrest["profiles"]
+                .select {
+                    filter {
+                        if (trimmedInput.contains("@")) {
+                            ilike("email", trimmedInput)
+                        } else {
+                            ilike("username", trimmedInput)
+                        }
+                    }
+                }
+                .decodeSingleOrNull<UserProfile>()
         }
+
+        // If the network/database query itself failed, return that error
+        val queryError = profileResult.exceptionOrNull()
+        if (queryError != null) {
+            return Result.failure(queryError)
+        }
+
+        // If no matching profile exists, fail specifically with "User not found"
+        val matchedProfile = profileResult.getOrNull()
+            ?: return Result.failure(IllegalArgumentException("User not found"))
+
+        val targetEmail = matchedProfile.email
 
         var lastException: Throwable? = null
         for (attempt in 1..2) {
@@ -75,7 +89,12 @@ object AuthRepository {
                 }
                 return Result.success(Unit)
             } catch (e: AuthRestException) {
-                return Result.failure(e)
+                val desc = "${e.description.orEmpty()} ${e.error.orEmpty()} ${e.message.orEmpty()}".lowercase()
+                return if (desc.contains("invalid_credentials") || desc.contains("invalid login credentials")) {
+                    Result.failure(IllegalArgumentException("Wrong password"))
+                } else {
+                    Result.failure(e)
+                }
             } catch (e: Throwable) {
                 lastException = e
                 if (attempt < 2) {

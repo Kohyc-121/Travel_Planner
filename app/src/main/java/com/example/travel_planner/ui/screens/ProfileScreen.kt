@@ -429,13 +429,40 @@ private fun ProfileContent(
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = ProfileColors.ScreenBg
+        containerColor = ProfileColors.ScreenBg,
+        bottomBar = {
+            if (!isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ProfileColors.ScreenBg)
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                ) {
+                    Button(
+                        onClick = { showLogoutDialog = true },
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ProfileColors.LogoutRed
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                    ) {
+                        Text(
+                            text = "LogOut",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .systemBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
@@ -626,34 +653,25 @@ private fun ProfileContent(
 
                         Spacer(modifier = Modifier.height(20.dp))
 
-                        // Birth of day (read-only)
+                        // Birth of day (plain read-only text, no bubble)
                         Text(
                             text = "Birth of day",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = ProfileColors.TealAccent,
-                            modifier = Modifier.padding(start = 6.dp, bottom = 6.dp)
+                            modifier = Modifier.padding(start = 6.dp, bottom = 4.dp)
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            BirthdayDisplayPill(
-                                value = birthDay,
-                                placeholder = "DD",
-                                modifier = Modifier.weight(1f)
-                            )
-                            BirthdayDisplayPill(
-                                value = birthMonth,
-                                placeholder = "MM",
-                                modifier = Modifier.weight(1f)
-                            )
-                            BirthdayDisplayPill(
-                                value = birthYear,
-                                placeholder = "YYYY",
-                                modifier = Modifier.weight(1.25f)
-                            )
-                        }
+                        val formattedBirthday = listOf(birthDay, birthMonth, birthYear)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" / ")
+                            .ifBlank { "Not set" }
+                        Text(
+                            text = formattedBirthday,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ProfileColors.TealAccent,
+                            modifier = Modifier.padding(start = 6.dp)
+                        )
 
                         Spacer(modifier = Modifier.height(6.dp))
                     }
@@ -732,27 +750,6 @@ private fun ProfileContent(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(72.dp))
-
-                // Bottom LogOut button
-                Button(
-                    onClick = { showLogoutDialog = true },
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ProfileColors.LogoutRed
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                ) {
-                    Text(
-                        text = "LogOut",
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
@@ -786,31 +783,6 @@ private fun InlineEditableText(
             textStyle = textStyle,
             cursorBrush = SolidColor(ProfileColors.TealAccent),
             modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-@Composable
-private fun BirthdayDisplayPill(
-    value: String,
-    placeholder: String,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .height(42.dp)
-            .clip(RoundedCornerShape(50))
-            .background(ProfileColors.FieldBg)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Text(
-            text = value.ifBlank { placeholder },
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = ProfileColors.TealAccent.copy(alpha = 0.8f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
         )
     }
 }

@@ -958,7 +958,7 @@ private fun DocumentFormDialog(
                         } else {
                             ""
                         },
-                        placeholder = "Issue date",
+                        placeholder = if (selectedCategory == DocumentCategory.PASSPORT) "Issue date" else "Start date",
                         showDropdownIcon = false,
                         enabled = !isBusy,
                         modifier = Modifier.weight(1f),
@@ -1009,6 +1009,7 @@ private fun DocumentFormDialog(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
+
                 // Confirm Button
                 Button(
                     onClick = {
@@ -1025,7 +1026,7 @@ private fun DocumentFormDialog(
                         dateError = when {
                             issueDateIso.isBlank() || expiryDateIso.isBlank() ->
                                 "Both issue and expiry dates are required."
-                            issueDateIso > today ->
+                            selectedCategory == DocumentCategory.PASSPORT && issueDateIso > today ->
                                 "Issue date cannot be in the future."
                             !DocumentUtils.isExpiryAfterIssue(issueDateIso, expiryDateIso) ->
                                 "Expiry date must be after issue date."
