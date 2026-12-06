@@ -335,32 +335,51 @@ fun LoginScreen(
                         if (hasError) return@Button
 
                         loginErrorMessage = null
+                        emailError = null
+                        passwordError = null
                         isLoading = true
+
                         coroutineScope.launch {
-                            val result = AuthRepository.loginUser(emailInput, passwordInput)
+                            val result = AuthRepository.loginUser(email, password)
                             isLoading = false
                             result.onSuccess {
                                 Toast.makeText(context, "Logged in successfully!", Toast.LENGTH_SHORT).show()
                                 onNavigateToDashboard()
                             }.onFailure { err ->
-                                val rawMsg = err.localizedMessage.orEmpty()
+                                val rawMsg = "${err.message.orEmpty()} ${err.localizedMessage.orEmpty()}".lowercase()
+                                val desc = if (err is AuthRestException) {
+                                    "${err.description.orEmpty()} ${err.error.orEmpty()}".lowercase()
+                                } else {
+                                    ""
+                                }
+                                val combined = "$rawMsg $desc"
+
                                 val msg = when {
-                                    err is AuthRestException -> {
-                                        val desc = (err.description ?: err.error ?: "").lowercase()
-                                        if (desc.contains("invalid_credentials") || desc.contains("invalid login credentials")) {
-                                            "Invalid email or wrong password. Please check your credentials."
-                                        } else if (desc.contains("not found") || desc.contains("user not found")) {
-                                            "Account not found. Please register first."
-                                        } else if (desc.contains("unconfirmed") || desc.contains("confirm")) {
-                                            "Please verify your email before logging in."
-                                        } else {
-                                            "Invalid email or wrong password. Please check your credentials."
-                                        }
+                                    combined.contains("wrong password") || combined.contains("incorrect password") -> {
+                                        passwordError = "Wrong password. Please try again."
+                                        "Wrong password. Please try again."
                                     }
-                                    err is HttpRequestException -> "Network error. Check your connection and try again."
-                                    rawMsg.contains("ConnectException", ignoreCase = true) || rawMsg.contains("Unable to resolve host", ignoreCase = true) ->
+                                    combined.contains("not found") || combined.contains("user not found") || combined.contains("no account") -> {
+                                        emailError = "Account not found. Please register first."
+                                        "Account not found. Please register first."
+                                    }
+                                    combined.contains("unconfirmed") || combined.contains("confirm") -> {
+                                        emailError = "Please verify your email before logging in."
+                                        "Please verify your email before logging in."
+                                    }
+                                    combined.contains("too many requests") || combined.contains("rate limit") -> {
+                                        "Too many login attempts. Please wait a moment and try again."
+                                    }
+                                    err is AuthRestException || combined.contains("invalid_credentials") || combined.contains("invalid login credentials") -> {
+                                        passwordError = "Invalid email or wrong password."
+                                        "Invalid email or wrong password. Please check your credentials."
+                                    }
+                                    err is HttpRequestException || combined.contains("connectexception") || combined.contains("unable to resolve host") || combined.contains("timeout") -> {
                                         "Network error. Check your connection and try again."
-                                    else -> "Invalid email or wrong password. Please check your credentials."
+                                    }
+                                    else -> {
+                                        "Login failed. Please try again."
+                                    }
                                 }
                                 loginErrorMessage = msg
                                 snackbarHostState.showSnackbar(msg)
@@ -395,7 +414,7 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(28.dp))
 
-                // New to roam? Create an account.
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,

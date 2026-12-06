@@ -137,15 +137,29 @@ data class PlannerMenuItem(
 data class DashboardUiState(
     val username: String = "Traveler",
     val trips: List<TripSummary> = listOf(TripSummary()),
-    val plannerItems: List<PlannerMenuItem> = buildPlannerItems(TripSummary()),
+    val plannerItems: List<PlannerMenuItem> = buildPlannerItems(),
     val isLoading: Boolean = false
 ) {
     val activeTrip: TripSummary
         get() = trips.firstOrNull() ?: TripSummary()
 }
 
-fun buildPlannerItems(trip: TripSummary): List<PlannerMenuItem> = listOf(
-    PlannerMenuItem(PlannerCategory.TRIP, "Trip", trip.plansSummary, AppDestination.Trip),
+fun buildPlannerItems(
+    tripCount: Int = 0,
+    trip: TripSummary = TripSummary(),
+    documentsSummary: String = "No documents",
+    isDocumentsWarning: Boolean = false
+): List<PlannerMenuItem> = listOf(
+    PlannerMenuItem(
+        PlannerCategory.TRIP,
+        "Trip",
+        when (tripCount) {
+            0 -> "0 plans scheduled"
+            1 -> "1 plan scheduled"
+            else -> "$tripCount plans scheduled"
+        },
+        AppDestination.Trip
+    ),
     PlannerMenuItem(PlannerCategory.PACKING, "Packing", trip.packingSummary, AppDestination.Packing),
     PlannerMenuItem(PlannerCategory.EXPENSES, "Expenses", trip.remainingBudget, AppDestination.Expenses, isWarningTone = true),
     PlannerMenuItem(PlannerCategory.BOOKINGS, "Bookings", "${trip.bookingsCount} reservations", AppDestination.Bookings),
@@ -153,10 +167,10 @@ fun buildPlannerItems(trip: TripSummary): List<PlannerMenuItem> = listOf(
     PlannerMenuItem(
         PlannerCategory.DOCUMENTS,
         "Documents",
-        if (trip.alertsCount > 0) "${trip.alertsCount} coverage alert" else "All covered",
+        documentsSummary,
         AppDestination.Documents,
-        isWarningTone = true,
-        isAlertSubtitle = trip.alertsCount > 0
+        isWarningTone = isDocumentsWarning,
+        isAlertSubtitle = isDocumentsWarning
     )
 )
 
@@ -238,16 +252,56 @@ object DashboardRepository {
 
     suspend fun loadDashboardData(): DashboardUiState = coroutineScope {
         val usernameDeferred = async { loadLoggedInUsername() }
-        val tripsDeferred = async { loadAllTripSummaries() }
+        val tripsDeferred = async { loadTrips() }
+        val documentsDeferred = async { DocumentRepository.loadAllDocuments() }
 
         val username = usernameDeferred.await()
-        val tripSummaries = tripsDeferred.await()
-        val firstTrip = tripSummaries.firstOrNull() ?: TripSummary()
+        val rawTrips = tripsDeferred.await()
+        val allDocuments = documentsDeferred.await()
+
+        val orderedTrips = rawTrips.sortedByDescending {
+            it.status.equals("ongoing", ignoreCase = true)
+        }
+
+        val tripSummaries = if (orderedTrips.isEmpty()) {
+            emptyList()
+        } else {
+            orderedTrips.map { trip ->
+                async { buildTripSummary(trip) }
+            }.map { it.await() }
+        }
+
+        val firstTripSummary = tripSummaries.firstOrNull() ?: TripSummary()
+        val activeTripEntity = orderedTrips.firstOrNull()
+
+        val todayIso = DocumentUtils.todayIsoDate()
+        val tripEndIso = activeTripEntity?.endDate?.trim()?.take(10)?.ifBlank { todayIso } ?: todayIso
+
+        val (docSummaryText, isDocWarning) = when {
+            allDocuments.isEmpty() -> Pair("No documents", false)
+            else -> {
+                val needsRenewalCount = allDocuments.count { doc ->
+                    val exp = doc.expiryDate.trim().take(10)
+                    exp.isBlank() || exp < todayIso || exp < tripEndIso
+                }
+                if (needsRenewalCount > 0) {
+                    val label = if (needsRenewalCount == 1) "1 needs renewal" else "$needsRenewalCount need renewal"
+                    Pair(label, true)
+                } else {
+                    Pair("All covered", false)
+                }
+            }
+        }
 
         DashboardUiState(
             username = username,
-            trips = tripSummaries,
-            plannerItems = buildPlannerItems(firstTrip),
+            trips = if (tripSummaries.isEmpty()) listOf(TripSummary()) else tripSummaries,
+            plannerItems = buildPlannerItems(
+                tripCount = rawTrips.size,
+                trip = firstTripSummary,
+                documentsSummary = docSummaryText,
+                isDocumentsWarning = isDocWarning
+            ),
             isLoading = false
         )
     }

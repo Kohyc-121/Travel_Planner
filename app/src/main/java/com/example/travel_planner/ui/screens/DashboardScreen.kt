@@ -111,18 +111,35 @@ fun DashboardScreen(
     onNavigateToDestination: (AppDestination) -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     var uiState by remember { mutableStateOf(DashboardUiState(isLoading = true)) }
     var extraTrips by remember { mutableStateOf<List<TripEntity>>(emptyList()) }
     var avatarBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
-    LaunchedEffect(Unit) {
-        uiState = DashboardRepository.loadDashboardData()
-        extraTrips = try {
-            DashboardRepository.loadTrips().filter { it.title != uiState.activeTrip.title }
-        } catch (_: Exception) {
-            emptyList()
+    fun refreshDashboardData() {
+        coroutineScope.launch {
+            val data = DashboardRepository.loadDashboardData()
+            uiState = data
+            extraTrips = try {
+                DashboardRepository.loadTrips().filter { it.title != data.activeTrip.title }
+            } catch (_: Exception) {
+                emptyList()
+            }
         }
+    }
+
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                refreshDashboardData()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(Unit) {
         val uid = SupabaseProvider.client.auth.currentUserOrNull()?.id
         if (!uid.isNullOrBlank()) {
             val cachedFile = File(context.filesDir, "avatar_$uid.jpg")
