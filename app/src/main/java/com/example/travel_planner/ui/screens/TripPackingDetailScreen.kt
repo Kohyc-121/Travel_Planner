@@ -559,6 +559,7 @@ fun PackingItemDialog(
     var isLuggage by remember { mutableStateOf(initialBagType.equals("Luggage", ignoreCase = true)) }
     var isCarryOn by remember { mutableStateOf(!isLuggage) }
     var description by remember { mutableStateOf(initialDescription) }
+    var itemNameError by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -594,18 +595,32 @@ fun PackingItemDialog(
                 Spacer(modifier = Modifier.height(6.dp))
                 OutlinedTextField(
                     value = itemName,
-                    onValueChange = { itemName = it },
-                    placeholder = { Text("e.g. Jacket, Power Bank, Passport", color = TextMuted, fontSize = 14.sp) },
+                    onValueChange = {
+                        itemName = it
+                        if (itemNameError != null) itemNameError = null
+                    },
+                    isError = itemNameError != null,
+                    placeholder = { Text("Enter item name", color = TextMuted, fontSize = 14.sp) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = TealPrimary,
                         unfocusedBorderColor = FieldBorder,
+                        errorBorderColor = Color(0xFFE52E2E),
                         focusedContainerColor = Color.White,
                         unfocusedContainerColor = Color.White
                     )
                 )
+                itemNameError?.let { msg ->
+                    Text(
+                        text = msg,
+                        color = Color(0xFFE52E2E),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(18.dp))
 
@@ -708,7 +723,9 @@ fun PackingItemDialog(
                 // Action Pill Button
                 Button(
                     onClick = {
-                        if (itemName.isNotBlank()) {
+                        if (itemName.isBlank()) {
+                            itemNameError = "Item name is required."
+                        } else {
                             val bagType = if (isLuggage) "Luggage" else "Carry-on"
                             onConfirm(itemName.trim(), bagType, description.trim().takeIf { it.isNotEmpty() })
                         }

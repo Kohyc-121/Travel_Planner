@@ -64,6 +64,8 @@ fun LoginScreen(
 
     var emailInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
+    var emailError by remember { mutableStateOf<String?>(null) }
+    var passwordError by remember { mutableStateOf<String?>(null) }
     var showPassword by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var loginErrorMessage by remember { mutableStateOf<String?>(null) }
@@ -167,7 +169,7 @@ fun LoginScreen(
 
                 // Label: Email address
                 Text(
-                    text = "Email address",
+                    text = "Email address or Username",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextWhite
@@ -175,10 +177,15 @@ fun LoginScreen(
                 Spacer(modifier = Modifier.height(6.dp))
                 OutlinedTextField(
                     value = emailInput,
-                    onValueChange = { emailInput = it },
+                    onValueChange = {
+                        emailInput = it
+                        if (emailError != null) emailError = null
+                        if (loginErrorMessage != null) loginErrorMessage = null
+                    },
+                    isError = emailError != null,
                     placeholder = {
                         Text(
-                            text = "Enter Email",
+                            text = "Enter Email or Username",
                             color = Color(0xFF8C98A4),
                             fontSize = 15.sp
                         )
@@ -198,12 +205,22 @@ fun LoginScreen(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = TealPrimary,
                         unfocusedBorderColor = Color.Transparent,
+                        errorBorderColor = Color(0xFFFF6B6B),
                         focusedContainerColor = FieldBg,
                         unfocusedContainerColor = FieldBg,
                         cursorColor = TealPrimary
                     ),
                     enabled = !isLoading
                 )
+                emailError?.let { errMsg ->
+                    Text(
+                        text = errMsg,
+                        color = Color(0xFFFF6B6B),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 4.dp, start = 6.dp)
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -217,7 +234,12 @@ fun LoginScreen(
                 Spacer(modifier = Modifier.height(6.dp))
                 OutlinedTextField(
                     value = passwordInput,
-                    onValueChange = { passwordInput = it },
+                    onValueChange = {
+                        passwordInput = it
+                        if (passwordError != null) passwordError = null
+                        if (loginErrorMessage != null) loginErrorMessage = null
+                    },
+                    isError = passwordError != null,
                     placeholder = {
                         Text(
                             text = "Enter Password",
@@ -251,12 +273,22 @@ fun LoginScreen(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = TealPrimary,
                         unfocusedBorderColor = Color.Transparent,
+                        errorBorderColor = Color(0xFFFF6B6B),
                         focusedContainerColor = FieldBg,
                         unfocusedContainerColor = FieldBg,
                         cursorColor = TealPrimary
                     ),
                     enabled = !isLoading
                 )
+                passwordError?.let { errMsg ->
+                    Text(
+                        text = errMsg,
+                        color = Color(0xFFFF6B6B),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 4.dp, start = 6.dp)
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -280,20 +312,27 @@ fun LoginScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                 }
 
-                // Sign in Pill Button with Right Arrow
+                // log in Pill Button
                 Button(
                     onClick = {
                         val email = emailInput.trim()
                         val password = passwordInput.trim()
 
-                        if (email.isEmpty() || password.isEmpty()) {
-                            val msg = "Login unsuccessful. Please fill in both email and password."
-                            loginErrorMessage = msg
-                            coroutineScope.launch {
-                                snackbarHostState.showSnackbar(msg)
-                            }
-                            return@Button
+                        var hasError = false
+                        if (email.isEmpty()) {
+                            emailError = "Please enter your email address or username."
+                            hasError = true
+                        } else if (email.contains("@") && !Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$").matches(email)) {
+                            emailError = "Please enter a valid email address."
+                            hasError = true
                         }
+
+                        if (password.isEmpty()) {
+                            passwordError = "Please enter your password."
+                            hasError = true
+                        }
+
+                        if (hasError) return@Button
 
                         loginErrorMessage = null
                         isLoading = true
@@ -304,22 +343,24 @@ fun LoginScreen(
                                 Toast.makeText(context, "Logged in successfully!", Toast.LENGTH_SHORT).show()
                                 onNavigateToDashboard()
                             }.onFailure { err ->
-                                val msg = when (err) {
-                                    is AuthRestException -> "Login unsuccessful. ${err.description ?: err.error ?: "Invalid email or password."}"
-                                    is RestException -> "Login unsuccessful. ${err.message ?: "Server error during login."}"
-                                    is HttpRequestException -> {
-                                        val causeMsg = err.cause?.localizedMessage ?: err.localizedMessage
-                                        if (causeMsg?.contains("Unable to resolve host", ignoreCase = true) == true ||
-                                            causeMsg?.contains("ConnectException", ignoreCase = true) == true) {
-                                            "Login unsuccessful. Cannot connect to server. Check your internet connection."
-                                        } else if (causeMsg?.contains("timeout", ignoreCase = true) == true) {
-                                            "Login unsuccessful. Connection timed out. Please try again."
+                                val rawMsg = err.localizedMessage.orEmpty()
+                                val msg = when {
+                                    err is AuthRestException -> {
+                                        val desc = (err.description ?: err.error ?: "").lowercase()
+                                        if (desc.contains("invalid_credentials") || desc.contains("invalid login credentials")) {
+                                            "Invalid email or wrong password. Please check your credentials."
+                                        } else if (desc.contains("not found") || desc.contains("user not found")) {
+                                            "Account not found. Please register first."
+                                        } else if (desc.contains("unconfirmed") || desc.contains("confirm")) {
+                                            "Please verify your email before logging in."
                                         } else {
-                                            "Login unsuccessful. ${causeMsg ?: "Network error. Please try again."}"
+                                            "Invalid email or wrong password. Please check your credentials."
                                         }
                                     }
-                                    is IllegalArgumentException -> err.message ?: "Please check your inputs."
-                                    else -> "Login unsuccessful. ${err.localizedMessage ?: "Please check your credentials."}"
+                                    err is HttpRequestException -> "Network error. Check your connection and try again."
+                                    rawMsg.contains("ConnectException", ignoreCase = true) || rawMsg.contains("Unable to resolve host", ignoreCase = true) ->
+                                        "Network error. Check your connection and try again."
+                                    else -> "Invalid email or wrong password. Please check your credentials."
                                 }
                                 loginErrorMessage = msg
                                 snackbarHostState.showSnackbar(msg)
@@ -344,7 +385,7 @@ fun LoginScreen(
                         )
                     } else {
                         Text(
-                            text = "Sign in",
+                            text = "Login",
                             color = Color.White,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold

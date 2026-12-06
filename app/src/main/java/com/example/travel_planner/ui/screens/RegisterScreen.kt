@@ -46,9 +46,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 // Color Tokens matching Image 2
-private val ScreenBg = Color(0xFFF3FAFC) // Very light soft blue-green/mint background
-private val TealPrimary = Color(0xFF007E94) // Deep Teal button & checkmark
-private val TextDark = Color(0xFF1B3B48) // Deep dark teal/slate for titles and labels
+private val ScreenBg = Color(0xFFF3FAFC)
+private val TealPrimary = Color(0xFF007E94)
+private val TextDark = Color(0xFF1B3B48)
 private val TextPlaceholder = Color(0xFF8C98A4)
 private val TextSubtle = Color(0xFF5B6E76)
 private val FieldBg = Color.White
@@ -73,6 +73,13 @@ fun RegisterScreen(
     var birthYear by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
     var confirmPasswordInput by remember { mutableStateOf("") }
+
+    var usernameError by remember { mutableStateOf<String?>(null) }
+    var emailError by remember { mutableStateOf<String?>(null) }
+    var phoneError by remember { mutableStateOf<String?>(null) }
+    var birthdayError by remember { mutableStateOf<String?>(null) }
+    var passwordError by remember { mutableStateOf<String?>(null) }
+    var confirmPasswordError by remember { mutableStateOf<String?>(null) }
 
     var showPassword by remember { mutableStateOf(false) }
     var showConfirmPassword by remember { mutableStateOf(false) }
@@ -140,7 +147,11 @@ fun RegisterScreen(
             Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
                 value = usernameInput,
-                onValueChange = { usernameInput = it },
+                onValueChange = {
+                    usernameInput = it
+                    if (usernameError != null) usernameError = null
+                },
+                isError = usernameError != null,
                 placeholder = { Text("Alice", color = TextPlaceholder, fontSize = 15.sp) },
                 leadingIcon = {
                     Icon(
@@ -156,12 +167,22 @@ fun RegisterScreen(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = TealPrimary,
                     unfocusedBorderColor = FieldBorder,
+                    errorBorderColor = Color(0xFFE52E2E),
                     focusedContainerColor = FieldBg,
                     unfocusedContainerColor = FieldBg,
                     cursorColor = TealPrimary
                 ),
                 enabled = !isLoading
             )
+            usernameError?.let { msg ->
+                Text(
+                    text = msg,
+                    color = Color(0xFFE52E2E),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 4.dp, start = 6.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.height(6.dp))
 
@@ -175,7 +196,11 @@ fun RegisterScreen(
             Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
                 value = emailInput,
-                onValueChange = { emailInput = it },
+                onValueChange = {
+                    emailInput = it
+                    if (emailError != null) emailError = null
+                },
+                isError = emailError != null,
                 placeholder = { Text("alice.morgan@example.com", color = TextPlaceholder, fontSize = 15.sp) },
                 leadingIcon = {
                     Icon(
@@ -192,12 +217,22 @@ fun RegisterScreen(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = TealPrimary,
                     unfocusedBorderColor = FieldBorder,
+                    errorBorderColor = Color(0xFFE52E2E),
                     focusedContainerColor = FieldBg,
                     unfocusedContainerColor = FieldBg,
                     cursorColor = TealPrimary
                 ),
                 enabled = !isLoading
             )
+            emailError?.let { msg ->
+                Text(
+                    text = msg,
+                    color = Color(0xFFE52E2E),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 4.dp, start = 6.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.height(6.dp))
 
@@ -211,7 +246,11 @@ fun RegisterScreen(
             Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
                 value = phoneInput,
-                onValueChange = { phoneInput = it },
+                onValueChange = {
+                    phoneInput = it
+                    if (phoneError != null) phoneError = null
+                },
+                isError = phoneError != null,
                 placeholder = { Text("0123456789", color = TextPlaceholder, fontSize = 15.sp) },
                 leadingIcon = {
                     Icon(
@@ -228,12 +267,22 @@ fun RegisterScreen(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = TealPrimary,
                     unfocusedBorderColor = FieldBorder,
+                    errorBorderColor = Color(0xFFE52E2E),
                     focusedContainerColor = FieldBg,
                     unfocusedContainerColor = FieldBg,
                     cursorColor = TealPrimary
                 ),
                 enabled = !isLoading
             )
+            phoneError?.let { msg ->
+                Text(
+                    text = msg,
+                    color = Color(0xFFE52E2E),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 4.dp, start = 6.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.height(6.dp))
 
@@ -257,8 +306,11 @@ fun RegisterScreen(
                             .height(52.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(FieldBg)
-                            .border(1.dp, FieldBorder, RoundedCornerShape(14.dp))
-                            .clickable { dayExpanded = true }
+                            .border(1.dp, if (birthdayError != null) Color(0xFFE52E2E) else FieldBorder, RoundedCornerShape(14.dp))
+                            .clickable {
+                                dayExpanded = true
+                                if (birthdayError != null) birthdayError = null
+                            }
                             .padding(horizontal = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -285,6 +337,7 @@ fun RegisterScreen(
                                 onClick = {
                                     birthDay = d
                                     dayExpanded = false
+                                    if (birthdayError != null) birthdayError = null
                                 }
                             )
                         }
@@ -299,8 +352,11 @@ fun RegisterScreen(
                             .height(52.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(FieldBg)
-                            .border(1.dp, FieldBorder, RoundedCornerShape(14.dp))
-                            .clickable { monthExpanded = true }
+                            .border(1.dp, if (birthdayError != null) Color(0xFFE52E2E) else FieldBorder, RoundedCornerShape(14.dp))
+                            .clickable {
+                                monthExpanded = true
+                                if (birthdayError != null) birthdayError = null
+                            }
                             .padding(horizontal = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -327,6 +383,7 @@ fun RegisterScreen(
                                 onClick = {
                                     birthMonth = m
                                     monthExpanded = false
+                                    if (birthdayError != null) birthdayError = null
                                 }
                             )
                         }
@@ -341,8 +398,11 @@ fun RegisterScreen(
                             .height(52.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(FieldBg)
-                            .border(1.dp, FieldBorder, RoundedCornerShape(14.dp))
-                            .clickable { yearExpanded = true }
+                            .border(1.dp, if (birthdayError != null) Color(0xFFE52E2E) else FieldBorder, RoundedCornerShape(14.dp))
+                            .clickable {
+                                yearExpanded = true
+                                if (birthdayError != null) birthdayError = null
+                            }
                             .padding(horizontal = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -369,11 +429,21 @@ fun RegisterScreen(
                                 onClick = {
                                     birthYear = y
                                     yearExpanded = false
+                                    if (birthdayError != null) birthdayError = null
                                 }
                             )
                         }
                     }
                 }
+            }
+            birthdayError?.let { msg ->
+                Text(
+                    text = msg,
+                    color = Color(0xFFE52E2E),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 4.dp, start = 6.dp)
+                )
             }
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -388,7 +458,11 @@ fun RegisterScreen(
             Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
                 value = passwordInput,
-                onValueChange = { passwordInput = it },
+                onValueChange = {
+                    passwordInput = it
+                    if (passwordError != null) passwordError = null
+                },
+                isError = passwordError != null,
                 placeholder = { Text("••••••••••••", color = TextPlaceholder, fontSize = 15.sp) },
                 leadingIcon = {
                     Icon(
@@ -416,12 +490,22 @@ fun RegisterScreen(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = TealPrimary,
                     unfocusedBorderColor = FieldBorder,
+                    errorBorderColor = Color(0xFFE52E2E),
                     focusedContainerColor = FieldBg,
                     unfocusedContainerColor = FieldBg,
                     cursorColor = TealPrimary
                 ),
                 enabled = !isLoading
             )
+            passwordError?.let { msg ->
+                Text(
+                    text = msg,
+                    color = Color(0xFFE52E2E),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 4.dp, start = 6.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.height(6.dp))
 
@@ -435,7 +519,11 @@ fun RegisterScreen(
             Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
                 value = confirmPasswordInput,
-                onValueChange = { confirmPasswordInput = it },
+                onValueChange = {
+                    confirmPasswordInput = it
+                    if (confirmPasswordError != null) confirmPasswordError = null
+                },
+                isError = confirmPasswordError != null,
                 placeholder = { Text("••••••••••••", color = TextPlaceholder, fontSize = 15.sp) },
                 leadingIcon = {
                     Icon(
@@ -463,12 +551,22 @@ fun RegisterScreen(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = TealPrimary,
                     unfocusedBorderColor = FieldBorder,
+                    errorBorderColor = Color(0xFFE52E2E),
                     focusedContainerColor = FieldBg,
                     unfocusedContainerColor = FieldBg,
                     cursorColor = TealPrimary
                 ),
                 enabled = !isLoading
             )
+            confirmPasswordError?.let { msg ->
+                Text(
+                    text = msg,
+                    color = Color(0xFFE52E2E),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 4.dp, start = 6.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.height(6.dp))
 
@@ -511,26 +609,62 @@ fun RegisterScreen(
                         "$birthYear-$birthMonth-$birthDay"
                     } else null
 
-                    if (name.isEmpty() || email.isEmpty() || password.isEmpty() || confirmPassword.isEmpty()) {
-                        coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Please fill in all required fields.")
-                        }
-                        return@Button
+                    var hasError = false
+                    usernameError = null
+                    emailError = null
+                    phoneError = null
+                    birthdayError = null
+                    passwordError = null
+                    confirmPasswordError = null
+
+                    if (name.isEmpty()) {
+                        usernameError = "Username is required."
+                        hasError = true
+                    } else if (name.length < 3) {
+                        usernameError = "Username must be at least 3 characters."
+                        hasError = true
                     }
 
-                    if (password.length < 6) {
-                        coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Password should be at least 6 characters.")
-                        }
-                        return@Button
+                    val emailPattern = Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+                    if (email.isEmpty()) {
+                        emailError = "Email address is required."
+                        hasError = true
+                    } else if (!emailPattern.matches(email)) {
+                        emailError = "Please enter a valid email address."
+                        hasError = true
                     }
 
-                    if (password != confirmPassword) {
-                        coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Passwords do not match.")
-                        }
-                        return@Button
+                    if (phoneInput.isNotBlank() && phoneInput.trim().length < 8) {
+                        phoneError = "Please enter a valid phone number (at least 8 digits)."
+                        hasError = true
                     }
+
+                    if (birthYear.isEmpty() || birthMonth.isEmpty() || birthDay.isEmpty()) {
+                        birthdayError = "Please select your complete date of birth."
+                        hasError = true
+                    }
+
+                    val hasLetter = password.any { it.isLetter() }
+                    val hasDigit = password.any { it.isDigit() }
+                    val hasSpecial = password.any { !it.isLetterOrDigit() }
+
+                    if (password.isEmpty()) {
+                        passwordError = "Password is required."
+                        hasError = true
+                    } else if (password.length < 8 || !hasLetter || !hasDigit || !hasSpecial) {
+                        passwordError = "Password must be at least 8 characters and include letters, numbers, and a special symbol."
+                        hasError = true
+                    }
+
+                    if (confirmPassword.isEmpty()) {
+                        confirmPasswordError = "Please confirm your password."
+                        hasError = true
+                    } else if (password != confirmPassword) {
+                        confirmPasswordError = "Passwords do not match."
+                        hasError = true
+                    }
+
+                    if (hasError) return@Button
 
                     if (!termsAccepted) {
                         coroutineScope.launch {
@@ -581,7 +715,12 @@ fun RegisterScreen(
                             onNavigateToDashboard()
                         } catch (e: AuthRestException) {
                             Log.e("Register", "AuthRestException: ${e.error} / ${e.description}", e)
-                            val msg = e.description ?: e.error ?: "Sign up failed: ${e.message}"
+                            val desc = (e.description ?: e.error ?: "").lowercase()
+                            val msg = if (desc.contains("already registered") || desc.contains("already exists") || desc.contains("user_already_exists")) {
+                                "This email is already registered. Please sign in."
+                            } else {
+                                e.description ?: e.error ?: "Registration failed."
+                            }
                             snackbarHostState.showSnackbar(msg)
                         } catch (e: RestException) {
                             Log.e("Register", "RestException: ${e.message}", e)
@@ -645,7 +784,7 @@ fun RegisterScreen(
                     fontSize = 14.sp
                 )
                 Text(
-                    text = "Sign in",
+                    text = "Login",
                     color = TealPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,

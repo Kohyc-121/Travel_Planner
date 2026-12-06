@@ -255,18 +255,6 @@ fun ProfileScreen(
         onAvatarClick = { imagePickerLauncher.launch("image/*") },
         onUsernameChange = { username = it },
         onPhoneChange = { phone = it },
-        onBirthDayChange = {
-            isEditing = true
-            birthDay = it
-        },
-        onBirthMonthChange = {
-            isEditing = true
-            birthMonth = it
-        },
-        onBirthYearChange = {
-            isEditing = true
-            birthYear = it
-        },
         onPasswordChange = { passwordInput = it },
         onConfirmPasswordChange = { confirmPasswordInput = it },
         onNavigateBack = onNavigateBack,
@@ -274,9 +262,9 @@ fun ProfileScreen(
             if (!isEditing) {
                 isEditing = true
             } else {
-                if (username.isBlank()) {
+                if (username.isBlank() || username.trim().length < 3) {
                     coroutineScope.launch {
-                        snackbarHostState.showSnackbar("Name cannot be empty.")
+                        snackbarHostState.showSnackbar("Name must be at least 3 characters.")
                     }
                     return@ProfileContent
                 }
@@ -323,9 +311,13 @@ fun ProfileScreen(
             }
         },
         onUpdatePassword = {
-            if (passwordInput.length < 6) {
+            val hasLetter = passwordInput.any { it.isLetter() }
+            val hasDigit = passwordInput.any { it.isDigit() }
+            val hasSpecial = passwordInput.any { !it.isLetterOrDigit() }
+
+            if (passwordInput.length < 8 || !hasLetter || !hasDigit || !hasSpecial) {
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar("Password must be at least 6 characters.")
+                    snackbarHostState.showSnackbar("Password must be at least 8 characters long and contain letters, numbers, and a special symbol (e.g. !@#$%^&*).")
                 }
                 return@ProfileContent
             }
@@ -397,9 +389,6 @@ private fun ProfileContent(
     onAvatarClick: () -> Unit,
     onUsernameChange: (String) -> Unit,
     onPhoneChange: (String) -> Unit,
-    onBirthDayChange: (String) -> Unit,
-    onBirthMonthChange: (String) -> Unit,
-    onBirthYearChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onConfirmPasswordChange: (String) -> Unit,
     onNavigateBack: () -> Unit,
@@ -637,7 +626,7 @@ private fun ProfileContent(
 
                         Spacer(modifier = Modifier.height(20.dp))
 
-                        // Birth of day (single row with DD / MM / YYYY dropdowns)
+                        // Birth of day (read-only)
                         Text(
                             text = "Birth of day",
                             fontSize = 13.sp,
@@ -649,28 +638,19 @@ private fun ProfileContent(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            BirthdayDropdownPill(
+                            BirthdayDisplayPill(
                                 value = birthDay,
                                 placeholder = "DD",
-                                options = days,
-                                contentDescription = "Select birth day",
-                                onOptionSelected = onBirthDayChange,
                                 modifier = Modifier.weight(1f)
                             )
-                            BirthdayDropdownPill(
+                            BirthdayDisplayPill(
                                 value = birthMonth,
                                 placeholder = "MM",
-                                options = months,
-                                contentDescription = "Select birth month",
-                                onOptionSelected = onBirthMonthChange,
                                 modifier = Modifier.weight(1f)
                             )
-                            BirthdayDropdownPill(
+                            BirthdayDisplayPill(
                                 value = birthYear,
                                 placeholder = "YYYY",
-                                options = years,
-                                contentDescription = "Select birth year",
-                                onOptionSelected = onBirthYearChange,
                                 modifier = Modifier.weight(1.25f)
                             )
                         }
@@ -811,61 +791,27 @@ private fun InlineEditableText(
 }
 
 @Composable
-private fun BirthdayDropdownPill(
+private fun BirthdayDisplayPill(
     value: String,
     placeholder: String,
-    options: List<String>,
-    contentDescription: String,
-    onOptionSelected: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var expanded by remember { mutableStateOf(false) }
-
-    Box(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(42.dp)
-                .clip(RoundedCornerShape(50))
-                .background(ProfileColors.FieldBg)
-                .clickable { expanded = true }
-                .padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = value.ifBlank { placeholder },
-                fontSize = 13.sp,
-                color = if (value.isBlank()) {
-                    ProfileColors.TealAccent.copy(alpha = 0.5f)
-                } else {
-                    ProfileColors.TealAccent
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Icon(
-                imageVector = Icons.Default.ArrowDropDown,
-                contentDescription = contentDescription,
-                tint = ProfileColors.TealAccent,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
-        ) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option) },
-                    onClick = {
-                        onOptionSelected(option)
-                        expanded = false
-                    }
-                )
-            }
-        }
+    Box(
+        modifier = modifier
+            .height(42.dp)
+            .clip(RoundedCornerShape(50))
+            .background(ProfileColors.FieldBg)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Text(
+            text = value.ifBlank { placeholder },
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = ProfileColors.TealAccent.copy(alpha = 0.8f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -1003,9 +949,6 @@ private fun ProfilePreview() {
             onAvatarClick = {},
             onUsernameChange = {},
             onPhoneChange = {},
-            onBirthDayChange = {},
-            onBirthMonthChange = {},
-            onBirthYearChange = {},
             onPasswordChange = {},
             onConfirmPasswordChange = {},
             onNavigateBack = {},

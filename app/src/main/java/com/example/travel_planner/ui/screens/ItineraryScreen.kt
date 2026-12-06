@@ -1,5 +1,6 @@
 package com.example.travel_planner.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -421,6 +423,7 @@ private fun ActivityDialog(
     onDismiss:      () -> Unit,
     onConfirm:      (date: String, time: String, place: String, notes: String, iconKey: String) -> Unit
 ) {
+    val context = LocalContext.current
     var selectedDate by remember { mutableStateOf(initialDate) }
     var time         by remember { mutableStateOf(initialTime) }
     var place        by remember { mutableStateOf(initialPlace) }
@@ -553,8 +556,16 @@ private fun ActivityDialog(
                 // ── Confirm button ────────────────────────────────────────
                 Button(
                     onClick = {
-                        if (place.isNotBlank() && selectedDate.isNotEmpty()) {
-                            onConfirm(selectedDate, time.trim(), place.trim(), notes.trim(), selectedIcon)
+                        when {
+                            selectedDate.isBlank() -> {
+                                Toast.makeText(context, "Please select a date for the activity.", Toast.LENGTH_SHORT).show()
+                            }
+                            place.isBlank() -> {
+                                Toast.makeText(context, "Please enter the place or activity name.", Toast.LENGTH_SHORT).show()
+                            }
+                            else -> {
+                                onConfirm(selectedDate, time.trim(), place.trim(), notes.trim(), selectedIcon)
+                            }
                         }
                     },
                     shape   = RoundedCornerShape(30.dp),

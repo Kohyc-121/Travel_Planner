@@ -1,5 +1,10 @@
 package com.example.travel_planner.data
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
 import android.util.Log
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
@@ -8,6 +13,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNames
+import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -76,7 +82,11 @@ data class TravelDocumentEntity(
 
     @SerialName("expiryDate")
     @JsonNames("expiry_date")
-    val expiryDate: String = ""
+    val expiryDate: String = "",
+
+    @SerialName("imageBase64")
+    @JsonNames("image_base64")
+    val imageBase64: String? = null
 ) {
     val category: DocumentCategory
         get() = DocumentCategory.fromDb(documentType)
@@ -130,7 +140,8 @@ data class TravelDocumentRequest(
     @SerialName("documentType") val documentType: String,
     @SerialName("documentNo") val documentNo: String,
     @SerialName("issueDate") val issueDate: String,
-    @SerialName("expiryDate") val expiryDate: String
+    @SerialName("expiryDate") val expiryDate: String,
+    @SerialName("imageBase64") val imageBase64: String? = null
 )
 
 // ---------- UI State Model ----------
@@ -158,6 +169,35 @@ data class DocumentsUiState(
             DocumentFilterTab.VISA -> documents.filter { it.category == DocumentCategory.VISA }
             DocumentFilterTab.ARRIVAL_CARDS -> documents.filter { it.category == DocumentCategory.ARRIVAL_CARDS }
         }
+}
+
+// ---------- Image Compression & Base64 Helpers ----------
+
+object DocumentImageUtils {
+    fun uriToCompressedBase64(context: Context, uri: Uri, maxWidth: Int = 800): String? {
+        return runCatching {
+            val inputStream = context.contentResolver.openInputStream(uri) ?: return null
+            val original = BitmapFactory.decodeStream(inputStream) ?: return null
+            inputStream.close()
+
+            val ratio = original.width.toFloat() / original.height.toFloat().coerceAtLeast(1f)
+            val targetWidth = minOf(original.width, maxWidth)
+            val targetHeight = (targetWidth / ratio).toInt().coerceAtLeast(1)
+            val resized = Bitmap.createScaledBitmap(original, targetWidth, targetHeight, true)
+
+            val outputStream = ByteArrayOutputStream()
+            resized.compress(Bitmap.CompressFormat.JPEG, 70, outputStream)
+            Base64.encodeToString(outputStream.toByteArray(), Base64.NO_WRAP)
+        }.getOrNull()
+    }
+
+    fun base64ToBitmap(base64Str: String?): Bitmap? {
+        if (base64Str.isNullOrBlank()) return null
+        return runCatching {
+            val bytes = Base64.decode(base64Str, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }.getOrNull()
+    }
 }
 
 // ---------- Date & Validation Helpers ----------
@@ -210,7 +250,7 @@ object DocumentUtils {
 
 object DocumentRepository {
     private const val TAG = "DocumentRepository"
-    private const val TABLE_NAME = "TravelDocument"
+    private const val TABLE_NAME = "Document"
 
     private fun currentUserId(): String? =
         SupabaseProvider.client.auth.currentUserOrNull()?.id
@@ -224,7 +264,7 @@ object DocumentRepository {
             }
             .decodeList<TravelDocumentEntity>()
     }.onFailure { err ->
-        Log.e(TAG, "Failed to load TravelDocument rows: ${err.message}", err)
+        Log.e(TAG, "Failed to load Document rows: ${err.message}", err)
     }
 
     suspend fun loadAllDocuments(): List<TravelDocumentEntity> =
@@ -242,7 +282,8 @@ object DocumentRepository {
         documentType: String,
         documentNo: String,
         issueDate: String,
-        expiryDate: String
+        expiryDate: String,
+        imageBase64: String? = null
     ): Result<Unit> = runCatching {
         val uid = currentUserId() ?: throw IllegalStateException("User not logged in.")
         val cleanIssue = issueDate.trim().take(10)
@@ -257,12 +298,18 @@ object DocumentRepository {
             documentType = documentType.trim(),
             documentNo = documentNo.trim().uppercase(),
             issueDate = cleanIssue,
-            expiryDate = cleanExpiry
+            expiryDate = cleanExpiry,
+            imageBase64 = imageBase64
         )
         SupabaseProvider.client.postgrest[TABLE_NAME].insert(payload)
         Unit
-    }.onFailure { err ->
-        Log.e(TAG, "Failed to insert TravelDocument: ${err.message}", err)
+    }.recoverCatching { err ->
+        Log.e(TAG, "Failed to insert Document: ${err.message}", err)
+        val msg = err.message.orEmpty()
+        if (msg.contains("duplicate key", ignoreCase = true) || msg.contains("23505")) {
+            throw IllegalArgumentException("This document number is already saved.")
+        }
+        throw err
     }
 
     suspend fun updateDocument(
@@ -270,7 +317,8 @@ object DocumentRepository {
         documentType: String,
         documentNo: String,
         issueDate: String,
-        expiryDate: String
+        expiryDate: String,
+        imageBase64: String? = null
     ): Result<Unit> = runCatching {
         val cleanIssue = issueDate.trim().take(10)
         val cleanExpiry = expiryDate.trim().take(10)
@@ -285,13 +333,19 @@ object DocumentRepository {
                 set("documentNo", documentNo.trim().uppercase())
                 set("issueDate", cleanIssue)
                 set("expiryDate", cleanExpiry)
+                set("imageBase64", imageBase64)
             }
         ) {
             filter { eq("documentId", documentId) }
         }
         Unit
-    }.onFailure { err ->
+    }.recoverCatching { err ->
         Log.e(TAG, "Failed to update documentId=$documentId: ${err.message}", err)
+        val msg = err.message.orEmpty()
+        if (msg.contains("duplicate key", ignoreCase = true) || msg.contains("23505")) {
+            throw IllegalArgumentException("This document number is already saved.")
+        }
+        throw err
     }
 
     suspend fun deleteDocument(documentId: Long): Result<Unit> = runCatching {

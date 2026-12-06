@@ -140,6 +140,11 @@ internal fun TripFormScreen(
     var endDate by remember(initialEndDate) { mutableStateOf(initialEndDate) }
     var budgetText by remember(initialBudget) { mutableStateOf(initialBudget) }
 
+    var titleError by remember { mutableStateOf<String?>(null) }
+    var locationError by remember { mutableStateOf<String?>(null) }
+    var dateError by remember { mutableStateOf<String?>(null) }
+    var budgetError by remember { mutableStateOf<String?>(null) }
+
     var showStartPicker by remember { mutableStateOf(false) }
     var showEndPicker by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -212,20 +217,46 @@ internal fun TripFormScreen(
                 FormLabel("Trip name")
                 RoundedFormTextField(
                     value = title,
-                    onValueChange = { title = it },
-                    placeholder = "e.g. Summer Vacation, Tokyo Trip",
+                    onValueChange = {
+                        title = it
+                        if (titleError != null) titleError = null
+                    },
+                    isError = titleError != null,
+                    placeholder = "Enter trip name",
                     enabled = !isBusy
                 )
+                titleError?.let { msg ->
+                    Text(
+                        text = msg,
+                        color = Color(0xFFE52E2E),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
                 FormLabel("Destination")
                 RoundedFormTextField(
                     value = location,
-                    onValueChange = { location = it },
-                    placeholder = "e.g. Tokyo, Japan or Paris, France",
+                    onValueChange = {
+                        location = it
+                        if (locationError != null) locationError = null
+                    },
+                    isError = locationError != null,
+                    placeholder = "Enter destination",
                     enabled = !isBusy
                 )
+                locationError?.let { msg ->
+                    Text(
+                        text = msg,
+                        color = Color(0xFFE52E2E),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -239,7 +270,10 @@ internal fun TripFormScreen(
                             selectedIsoDate = startDate,
                             placeholder = "Select date",
                             enabled = !isBusy,
-                            onClick = { showStartPicker = true }
+                            onClick = {
+                                showStartPicker = true
+                                if (dateError != null) dateError = null
+                            }
                         )
                     }
 
@@ -249,9 +283,21 @@ internal fun TripFormScreen(
                             selectedIsoDate = endDate,
                             placeholder = "Select date",
                             enabled = !isBusy,
-                            onClick = { showEndPicker = true }
+                            onClick = {
+                                showEndPicker = true
+                                if (dateError != null) dateError = null
+                            }
                         )
                     }
+                }
+                dateError?.let { msg ->
+                    Text(
+                        text = msg,
+                        color = Color(0xFFE52E2E),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -262,35 +308,58 @@ internal fun TripFormScreen(
                     onValueChange = { input ->
                         if (input.all { it.isDigit() || it == '.' }) {
                             budgetText = input
+                            if (budgetError != null) budgetError = null
                         }
                     },
-                    placeholder = "e.g. 1500.00",
+                    isError = budgetError != null,
+                    placeholder = "Enter total budget",
                     keyboardType = KeyboardType.Decimal,
                     enabled = !isBusy
                 )
+                budgetError?.let { msg ->
+                    Text(
+                        text = msg,
+                        color = Color(0xFFE52E2E),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                    )
+                }
             }
 
             Button(
                 onClick = {
-                    val parsedBudget = budgetText.replace(",", "").toDoubleOrNull()
-                    when {
-                        title.isBlank() -> coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Please enter a trip name.")
-                        }
-                        location.isBlank() -> coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Please enter a destination.")
-                        }
-                        startDate.isBlank() || endDate.isBlank() -> coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Please choose both start and end dates.")
-                        }
-                        endDate < startDate -> coroutineScope.launch {
-                            snackbarHostState.showSnackbar("End date cannot be earlier than start date.")
-                        }
-                        parsedBudget == null -> coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Please enter a valid budget amount.")
-                        }
-                        else -> onSubmit(title, location, startDate, endDate, parsedBudget)
+                    titleError = null
+                    locationError = null
+                    dateError = null
+                    budgetError = null
+
+                    var hasError = false
+                    if (title.isBlank()) {
+                        titleError = "Trip title is required."
+                        hasError = true
                     }
+                    if (location.isBlank()) {
+                        locationError = "Destination is required."
+                        hasError = true
+                    }
+                    if (startDate.isBlank() || endDate.isBlank()) {
+                        dateError = "Both start and end dates are required."
+                        hasError = true
+                    } else if (endDate < startDate) {
+                        dateError = "End date cannot be earlier than start date."
+                        hasError = true
+                    }
+
+                    val parsedBudget = if (budgetText.isBlank()) 0.0 else budgetText.replace(",", "").toDoubleOrNull()
+                    if (parsedBudget == null || parsedBudget < 0.0) {
+                        budgetError = "Budget must be a valid positive number."
+                        hasError = true
+                    }
+
+                    if (hasError) return@Button
+
+                    onSubmit(title.trim(), location.trim(), startDate, endDate, parsedBudget!!)
                 },
                 enabled = !isBusy,
                 shape = RoundedCornerShape(50),
@@ -443,6 +512,7 @@ private fun RoundedFormTextField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     keyboardType: KeyboardType = KeyboardType.Text,
+    isError: Boolean = false,
     enabled: Boolean = true
 ) {
     OutlinedTextField(
@@ -450,6 +520,7 @@ private fun RoundedFormTextField(
         onValueChange = onValueChange,
         placeholder = { Text(placeholder, color = FormColors.HintText) },
         singleLine = true,
+        isError = isError,
         enabled = enabled,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         shape = RoundedCornerShape(14.dp),
@@ -458,7 +529,8 @@ private fun RoundedFormTextField(
             unfocusedContainerColor = FormColors.InputBg,
             disabledContainerColor = FormColors.InputBg,
             focusedBorderColor = FormColors.TealPrimary,
-            unfocusedBorderColor = FormColors.BorderColor
+            unfocusedBorderColor = FormColors.BorderColor,
+            errorBorderColor = Color(0xFFE52E2E)
         ),
         modifier = Modifier.fillMaxWidth()
     )
