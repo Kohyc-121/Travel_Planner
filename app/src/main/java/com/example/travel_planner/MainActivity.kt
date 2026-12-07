@@ -99,7 +99,9 @@ class MainActivity : ComponentActivity() {
                             onNavigateToLogin = {
                                 navController.navigate(AppDestination.Login.route)
                             },
-                            onNavigateToDashboard = navigateToDashboard
+                            onNavigateToDashboard = {
+                                navController.popBackStack(AppDestination.Welcome.route, inclusive = false)
+                            }
                         )
                     }
 

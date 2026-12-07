@@ -711,8 +711,13 @@ fun RegisterScreen(
                                 }
                             }
 
-                            Toast.makeText(context, "Account created successfully!", Toast.LENGTH_SHORT).show()
-                            onNavigateToDashboard()
+                            // Sign out immediately so signUp auto-session doesn't log user in directly
+                            runCatching {
+                                SupabaseProvider.client.auth.signOut()
+                            }
+
+                            Toast.makeText(context, "Registration successful! Please log in.", Toast.LENGTH_SHORT).show()
+                            onNavigateBackToWelcome()
                         } catch (e: AuthRestException) {
                             Log.e("Register", "AuthRestException: ${e.error} / ${e.description}", e)
                             val desc = (e.description ?: e.error ?: "").lowercase()
