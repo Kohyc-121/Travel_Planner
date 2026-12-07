@@ -30,7 +30,8 @@ data class ExpenseEntity(
     @SerialName("amount") val amount: Double = 0.0,
     @SerialName("category") val category: String = ExpenseCategory.FOOD.label,
     @SerialName("note") val note: String? = null,
-    @SerialName("spent_at") val spentAt: String? = null
+    @SerialName("spent_at") val spentAt: String? = null,
+    @SerialName("booking_id") val bookingId: String? = null
 )
 
 @Serializable

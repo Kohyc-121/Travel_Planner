@@ -109,9 +109,9 @@ object AuthRepository {
 @Serializable
 data class UserProfile(
     @SerialName("id")
-    val id: String,
+    val id: String? = null,
     @SerialName("username")
-    val userName: String,
+    val userName: String? = null,
     @SerialName("email")
     val email: String,
     @SerialName("phone_number")

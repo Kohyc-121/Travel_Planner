@@ -716,11 +716,28 @@ private fun RecentExpenseRow(
                     fontWeight = FontWeight.SemiBold,
                     color = ExpenseColors.PrimaryText
                 )
-                Text(
-                    text = "${category.label} · ${ExpenseFormatUtils.formatShortDate(expense.spentAt)}",
-                    fontSize = 12.sp,
-                    color = ExpenseColors.SecondaryText
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${category.label} · ${ExpenseFormatUtils.formatShortDate(expense.spentAt)}",
+                        fontSize = 12.sp,
+                        color = ExpenseColors.SecondaryText
+                    )
+                    if (expense.bookingId != null) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            color = ExpenseColors.InfoIconBg,
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = "From Booking",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ExpenseColors.TealPrimary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             Text(

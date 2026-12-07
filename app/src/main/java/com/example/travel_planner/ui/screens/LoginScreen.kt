@@ -169,7 +169,7 @@ fun LoginScreen(
 
                 // Label: Email address
                 Text(
-                    text = "Email address or Username",
+                    text = "Email address",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextWhite
@@ -185,7 +185,7 @@ fun LoginScreen(
                     isError = emailError != null,
                     placeholder = {
                         Text(
-                            text = "Enter Email or Username",
+                            text = "Enter Email Address",
                             color = Color(0xFF8C98A4),
                             fontSize = 15.sp
                         )
@@ -302,7 +302,7 @@ fun LoginScreen(
 
                         var hasError = false
                         if (email.isEmpty()) {
-                            emailError = "Please enter your email address or username."
+                            emailError = "Please enter your email address."
                             hasError = true
                         } else if (email.contains("@") && !Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$").matches(email)) {
                             emailError = "Please enter a valid email address."
@@ -337,23 +337,27 @@ fun LoginScreen(
                                 val combined = "$rawMsg $desc"
 
                                 when {
-                                    combined.contains("not found") || combined.contains("user not found") || combined.contains("no account") -> {
-                                        emailError = "Account not found. Please register first."
+                                    combined.contains("not found") || combined.contains("user not found") || combined.contains("invalid user") || combined.contains("no account") -> {
+                                        emailError = "Invalid user"
+                                        loginErrorMessage = "Invalid user"
                                     }
                                     combined.contains("wrong password") || combined.contains("incorrect password") -> {
-                                        passwordError = "Wrong password. Please try again."
+                                        passwordError = "Wrong password"
+                                        loginErrorMessage = "Wrong password"
                                     }
                                     combined.contains("unconfirmed") || combined.contains("confirm") -> {
                                         emailError = "Please verify your email before logging in."
+                                        loginErrorMessage = "Please verify your email before logging in."
                                     }
                                     err is AuthRestException || combined.contains("invalid_credentials") || combined.contains("invalid login credentials") -> {
-                                        passwordError = "Wrong password. Please try again."
+                                        passwordError = "Wrong password"
+                                        loginErrorMessage = "Wrong password"
                                     }
                                     err is HttpRequestException || combined.contains("connectexception") || combined.contains("unable to resolve host") || combined.contains("timeout") -> {
-                                        passwordError = "Network error. Check your connection and try again."
+                                        loginErrorMessage = "Network error. Check your connection and try again."
                                     }
                                     else -> {
-                                        passwordError = "Login failed. Please try again."
+                                        loginErrorMessage = "Login failed. Please check your credentials."
                                     }
                                 }
                             }
