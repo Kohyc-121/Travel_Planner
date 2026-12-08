@@ -9,6 +9,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
@@ -133,6 +134,8 @@ data class BookingsUiState(
     val tripId: String = "",
     val tripTitle: String = "",
     val tripDateRange: String = "",
+    val tripStartDate: String = "",
+    val tripEndDate: String = "",
     val currencySymbol: String = "RM",
     val bookings: List<BookingEntity> = emptyList(),
     val selectedTab: BookingFilterTab = BookingFilterTab.ALL,
@@ -181,21 +184,41 @@ object BookingFormatUtils {
         }.getOrDefault(isoDate)
     }
 
-    // Safely strips seconds/timezone if present ("08:00:00+08" -> "08:00")
+    // Safely formats time ("08:00:00+08" -> "08:00" or preserves "09:30 AM")
     fun formatTime(rawTime: String?): String {
         if (rawTime.isNullOrBlank()) return "--:--"
         val clean = rawTime.trim()
+        if (clean.contains("AM", ignoreCase = true) || clean.contains("PM", ignoreCase = true)) {
+            return clean
+        }
         return if (clean.length >= 5 && clean[2] == ':') clean.substring(0, 5) else clean
     }
 
-    // Calculates duration between "08:00" and "09:30" -> "1h 30m"
+    // Calculates duration between schedule times e.g. "09:30 AM" and "11:00 AM" -> "1h 30m"
     fun calculateDuration(depart: String, arrive: String): String {
-        val dParts = depart.split(":")
-        val aParts = arrive.split(":")
-        if (dParts.size < 2 || aParts.size < 2) return ""
+        fun parseToMinutes(t: String): Int? {
+            val clean = t.trim()
+            if (clean.isBlank()) return null
+            return try {
+                if (clean.contains("AM", ignoreCase = true) || clean.contains("PM", ignoreCase = true)) {
+                    val sdf = SimpleDateFormat("hh:mm a", Locale.US)
+                    val date = sdf.parse(clean) ?: return null
+                    val cal = Calendar.getInstance().apply { time = date }
+                    (cal.get(Calendar.HOUR_OF_DAY) * 60) + cal.get(Calendar.MINUTE)
+                } else {
+                    val parts = clean.split(":")
+                    if (parts.size < 2) return null
+                    val h = parts[0].toIntOrNull() ?: return null
+                    val m = parts[1].take(2).toIntOrNull() ?: return null
+                    (h * 60) + m
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
 
-        val dMin = (dParts[0].toIntOrNull() ?: return "") * 60 + (dParts[1].toIntOrNull() ?: return "")
-        val aMin = (aParts[0].toIntOrNull() ?: return "") * 60 + (aParts[1].toIntOrNull() ?: return "")
+        val dMin = parseToMinutes(depart) ?: return ""
+        val aMin = parseToMinutes(arrive) ?: return ""
 
         var diff = aMin - dMin
         if (diff < 0) diff += 24 * 60 // Handles overnight flights

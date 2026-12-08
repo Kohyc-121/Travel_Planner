@@ -3,6 +3,7 @@ package com.example.travel_planner.ui.screens
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.widget.Toast
+import java.text.SimpleDateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -819,6 +820,8 @@ private fun BookingFormDialog(
     showCategoryToggle: Boolean,
     showDeleteButton: Boolean,
     currencySymbol: String,
+    tripStartDate: String = "",
+    tripEndDate: String = "",
     initialBooking: BookingEntity?,
     isBusy: Boolean,
     onDismiss: () -> Unit,
@@ -846,13 +849,8 @@ private fun BookingFormDialog(
     val context = LocalContext.current
 
     val currentTimeFormatted = remember {
-        val now = Calendar.getInstance()
-        String.format(
-            Locale.US,
-            "%02d:%02d",
-            now.get(Calendar.HOUR_OF_DAY),
-            now.get(Calendar.MINUTE)
-        )
+        val sdf = SimpleDateFormat("hh:mm a", Locale.US)
+        sdf.format(Calendar.getInstance().time)
     }
 
     var selectedCategory by remember(initialBooking?.bookingId) {
@@ -928,8 +926,9 @@ private fun BookingFormDialog(
 
     fun openDatePicker(currentIso: String, onDateSelected: (String) -> Unit) {
         val cal = Calendar.getInstance()
-        TripDateUtils.isoDateToMillis(currentIso)?.let { cal.timeInMillis = it }
-        DatePickerDialog(
+        val initIso = currentIso.ifBlank { tripStartDate }
+        TripDateUtils.isoDateToMillis(initIso)?.let { cal.timeInMillis = it }
+        val dialog = DatePickerDialog(
             context,
             { _, year, month, dayOfMonth ->
                 val selected = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, dayOfMonth)
@@ -938,22 +937,56 @@ private fun BookingFormDialog(
             cal.get(Calendar.YEAR),
             cal.get(Calendar.MONTH),
             cal.get(Calendar.DAY_OF_MONTH)
-        ).show()
+        )
+
+        // Restrict DatePicker min/max date to the active trip date range
+        val minMs = TripDateUtils.isoDateToMillis(tripStartDate)
+        val maxMs = TripDateUtils.isoDateToMillis(tripEndDate)
+        if (minMs != null) dialog.datePicker.minDate = minMs
+        if (maxMs != null) dialog.datePicker.maxDate = maxMs
+
+        dialog.show()
     }
 
     fun openTimePicker(currentTime: String, onTimeSelected: (String) -> Unit) {
-        val parts = currentTime.split(":")
         val now = Calendar.getInstance()
-        val initHour = parts.getOrNull(0)?.toIntOrNull() ?: now.get(Calendar.HOUR_OF_DAY)
-        val initMinute = parts.getOrNull(1)?.toIntOrNull() ?: now.get(Calendar.MINUTE)
+        var initHour = now.get(Calendar.HOUR_OF_DAY)
+        var initMinute = now.get(Calendar.MINUTE)
+
+        if (currentTime.isNotBlank()) {
+            try {
+                val sdf = SimpleDateFormat("hh:mm a", Locale.US)
+                val date = sdf.parse(currentTime.trim())
+                if (date != null) {
+                    val cal = Calendar.getInstance().apply { time = date }
+                    initHour = cal.get(Calendar.HOUR_OF_DAY)
+                    initMinute = cal.get(Calendar.MINUTE)
+                } else {
+                    val parts = currentTime.split(":")
+                    initHour = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: initHour
+                    initMinute = parts.getOrNull(1)?.trim()?.take(2)?.toIntOrNull() ?: initMinute
+                }
+            } catch (_: Exception) {
+                val parts = currentTime.split(":")
+                initHour = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: initHour
+                initMinute = parts.getOrNull(1)?.trim()?.take(2)?.toIntOrNull() ?: initMinute
+            }
+        }
+
         TimePickerDialog(
             context,
             { _, hourOfDay, minute ->
-                onTimeSelected(String.format(Locale.US, "%02d:%02d", hourOfDay, minute))
+                val cal = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, hourOfDay)
+                    set(Calendar.MINUTE, minute)
+                }
+                val sdf = SimpleDateFormat("hh:mm a", Locale.US)
+                val formatted = sdf.format(cal.time)
+                onTimeSelected(formatted)
             },
             initHour,
             initMinute,
-            true
+            false
         ).show()
     }
 

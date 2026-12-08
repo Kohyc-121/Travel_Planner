@@ -832,20 +832,44 @@ private fun openTimePicker(
     currentTime: String,
     onTimeSelected: (String) -> Unit
 ) {
-    val parts = currentTime.split(":")
     val now = Calendar.getInstance()
-    val initHour = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: now.get(Calendar.HOUR_OF_DAY)
-    val initMinute = parts.getOrNull(1)?.trim()?.take(2)?.toIntOrNull() ?: now.get(Calendar.MINUTE)
+    var initHour = now.get(Calendar.HOUR_OF_DAY)
+    var initMinute = now.get(Calendar.MINUTE)
+
+    if (currentTime.isNotBlank()) {
+        try {
+            val sdf = SimpleDateFormat("hh:mm a", Locale.US)
+            val date = sdf.parse(currentTime.trim())
+            if (date != null) {
+                val cal = Calendar.getInstance().apply { time = date }
+                initHour = cal.get(Calendar.HOUR_OF_DAY)
+                initMinute = cal.get(Calendar.MINUTE)
+            } else {
+                val parts = currentTime.split(":")
+                initHour = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: initHour
+                initMinute = parts.getOrNull(1)?.trim()?.take(2)?.toIntOrNull() ?: initMinute
+            }
+        } catch (_: Exception) {
+            val parts = currentTime.split(":")
+            initHour = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: initHour
+            initMinute = parts.getOrNull(1)?.trim()?.take(2)?.toIntOrNull() ?: initMinute
+        }
+    }
 
     TimePickerDialog(
         context,
         { _, hourOfDay, minute ->
-            val formatted = String.format(Locale.US, "%02d:%02d", hourOfDay, minute)
+            val cal = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, hourOfDay)
+                set(Calendar.MINUTE, minute)
+            }
+            val sdf = SimpleDateFormat("hh:mm a", Locale.US)
+            val formatted = sdf.format(cal.time)
             onTimeSelected(formatted)
         },
         initHour,
         initMinute,
-        true
+        false
     ).show()
 }
 
