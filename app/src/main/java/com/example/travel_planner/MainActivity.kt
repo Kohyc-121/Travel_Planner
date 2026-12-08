@@ -124,6 +124,9 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onNavigateToDestination = { destination ->
                                     navController.navigate(destination.route)
+                                },
+                                onNavigateToRoute = { route ->
+                                    navController.navigate(route)
                                 }
                             )
                         }

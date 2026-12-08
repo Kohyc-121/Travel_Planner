@@ -480,11 +480,13 @@ private fun TripItemCard(
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = "Edit trip",
-                    tint = TripColors.PrimaryText
-                )
+                IconButton(onClick = onClick) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Edit trip",
+                        tint = TripColors.PrimaryText
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))

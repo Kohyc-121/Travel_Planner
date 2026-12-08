@@ -108,7 +108,8 @@ private object DashboardColors {
 @Composable
 fun DashboardScreen(
     onSignOut: () -> Unit,
-    onNavigateToDestination: (AppDestination) -> Unit
+    onNavigateToDestination: (AppDestination) -> Unit,
+    onNavigateToRoute: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -178,7 +179,13 @@ fun DashboardScreen(
             }
         },
         onProfileClick = { onNavigateToDestination(AppDestination.Profile) },
-        onTripCardClick = { onNavigateToDestination(AppDestination.Trip) },
+        onTripCardClick = { tripId ->
+            if (tripId.isNotBlank()) {
+                onNavigateToRoute(AppDestination.EditTrip.createRoute(tripId))
+            } else {
+                onNavigateToDestination(AppDestination.Trip)
+            }
+        },
         onPlannerItemClick = { item -> onNavigateToDestination(item.destination) }
     )
 }
@@ -190,7 +197,7 @@ private fun DashboardContent(
     avatarBitmap: ImageBitmap?,
     onSignOut: () -> Unit,
     onProfileClick: () -> Unit,
-    onTripCardClick: () -> Unit,
+    onTripCardClick: (String) -> Unit,
     onPlannerItemClick: (PlannerMenuItem) -> Unit
 ) {
     var showProfileMenu by remember { mutableStateOf(false) }
@@ -321,7 +328,7 @@ private fun DashboardContent(
                 item {
                     TripSummaryCard(
                         trip = uiState.activeTrip,
-                        onClick = onTripCardClick,
+                        onClick = { onTripCardClick(uiState.activeTrip.id) },
                         modifier = if (hasMultipleSummaries) {
                             Modifier.fillParentMaxWidth(0.92f)
                         } else {
@@ -332,7 +339,7 @@ private fun DashboardContent(
                 items(extraTrips) { extraTrip ->
                     ExtraTripSummaryCard(
                         trip = extraTrip,
-                        onClick = onTripCardClick,
+                        onClick = { onTripCardClick(extraTrip.id) },
                         modifier = Modifier.fillParentMaxWidth(0.92f)
                     )
                 }

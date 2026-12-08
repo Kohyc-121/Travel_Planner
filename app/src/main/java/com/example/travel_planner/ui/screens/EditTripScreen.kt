@@ -32,7 +32,11 @@ fun EditTripScreen(
     var initialBudget by remember { mutableStateOf("") }
 
     LaunchedEffect(tripId) {
-        val trip = DashboardRepository.getTripById(tripId)
+        isLoadingInitial = true
+        var trip = DashboardRepository.getTripById(tripId)
+        if (trip == null && tripId.isNotBlank()) {
+            trip = DashboardRepository.loadTrips().firstOrNull { it.id == tripId }
+        }
         if (trip != null) {
             initialTitle = trip.title
             initialLocation = trip.location

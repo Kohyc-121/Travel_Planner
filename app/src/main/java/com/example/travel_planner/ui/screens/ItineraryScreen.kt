@@ -1,10 +1,25 @@
 package com.example.travel_planner.ui.screens
 
+import android.app.TimePickerDialog
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -15,24 +30,73 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Flight
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.outlined.AccessTime
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.BeachAccess
+import androidx.compose.material.icons.outlined.ConfirmationNumber
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DirectionsBoat
+import androidx.compose.material.icons.outlined.DirectionsBus
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Hotel
+import androidx.compose.material.icons.outlined.LocalCafe
+import androidx.compose.material.icons.outlined.LocalHospital
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.Terrain
+import androidx.compose.material.icons.outlined.Train
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.example.travel_planner.data.*
+import com.example.travel_planner.data.ActivityIconType
+import com.example.travel_planner.data.DashboardRepository
+import com.example.travel_planner.data.ItineraryActivity
+import com.example.travel_planner.data.ItineraryRepository
+import com.example.travel_planner.data.TripDateUtils
+import com.example.travel_planner.data.TripEntity
+import com.example.travel_planner.data.activityIconOptions
+import com.example.travel_planner.data.iconOptionByKey
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Calendar
+import java.util.Locale
 
 // ─── Colour tokens (match app theme) ─────────────────────────────────────────
 private val ScreenBg      = Color(0xFFF3FAFC)
@@ -71,6 +135,7 @@ fun ItineraryScreen(
     tripId: String,
     onNavigateBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var trip       by remember { mutableStateOf<TripEntity?>(null) }
@@ -78,8 +143,10 @@ fun ItineraryScreen(
     var isLoading  by remember { mutableStateOf(true) }
 
     // Dialog states
-    var showAddDialog    by remember { mutableStateOf(false) }
-    var editingActivity  by remember { mutableStateOf<ItineraryActivity?>(null) }
+    var showAddDialog      by remember { mutableStateOf(false) }
+    var editingActivity    by remember { mutableStateOf<ItineraryActivity?>(null) }
+    var activityToDelete   by remember { mutableStateOf<ItineraryActivity?>(null) }
+    var isDeletingActivity by remember { mutableStateOf(false) }
 
     // Determine the set of day dates from the trip
     val tripDays: List<String> = remember(trip) {
@@ -230,10 +297,7 @@ fun ItineraryScreen(
                             ActivityCard(
                                 activity = activity,
                                 onEdit   = { editingActivity = activity },
-                                onDelete = {
-                                    activities = activities.filter { it.id != activity.id }
-                                    scope.launch { ItineraryRepository.deleteActivity(activity.id) }
-                                }
+                                onDelete = { activityToDelete = activity }
                             )
                             Spacer(Modifier.height(12.dp))
                         }
@@ -288,6 +352,26 @@ fun ItineraryScreen(
                 editingActivity = null
                 scope.launch {
                     ItineraryRepository.updateActivity(act.id, date, time, place, notes, iconKey)
+                }
+            }
+        )
+    }
+
+    // ── Delete Confirmation Dialog ────────────────────────────────────────────
+    activityToDelete?.let { act ->
+        ActivityDeleteConfirmationDialog(
+            activityPlace = act.place,
+            isDeleting = isDeletingActivity,
+            onDismiss = { if (!isDeletingActivity) activityToDelete = null },
+            onConfirmDelete = {
+                isDeletingActivity = true
+                scope.launch {
+                    val targetId = act.id
+                    ItineraryRepository.deleteActivity(targetId)
+                    isDeletingActivity = false
+                    activityToDelete = null
+                    activities = activities.filter { it.id != targetId }
+                    Toast.makeText(context, "Activity deleted", Toast.LENGTH_SHORT).show()
                 }
             }
         )
@@ -399,9 +483,130 @@ private fun ActivityCard(
                     modifier          = Modifier.background(Color.White)
                 ) {
                     DropdownMenuItem(
-                        text    = { Text("Delete", color = Color(0xFFD32F2F),   fontWeight = FontWeight.Medium) },
+                        text    = { Text("Delete", color = Color(0xFFD32F2F), fontWeight = FontWeight.Medium) },
                         onClick = { menuExpanded = false; onDelete() }
                     )
+                }
+            }
+        }
+    }
+}
+
+// ─── Delete Confirmation Dialog ──────────────────────────────────────────────
+@Composable
+private fun ActivityDeleteConfirmationDialog(
+    activityPlace: String,
+    isDeleting: Boolean,
+    onDismiss: () -> Unit,
+    onConfirmDelete: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = Color.White,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFDE8E8))
+                            .border(1.dp, Color(0xFFE52E2E).copy(alpha = 0.45f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = null,
+                            tint = Color(0xFFE52E2E),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Text(
+                        text = "Delete Activity?",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextDark
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFF3F4F6),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = activityPlace,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextDark,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = "Are you sure you want to delete this activity from your itinerary?",
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = TextMuted
+                )
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        enabled = !isDeleting,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, FieldBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TextDark
+                        )
+                    }
+
+                    Button(
+                        onClick = onConfirmDelete,
+                        enabled = !isDeleting,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFE52E2E),
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                    ) {
+                        Text(
+                            text = if (isDeleting) "Deleting..." else "Delete",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
@@ -490,9 +695,28 @@ private fun ActivityDialog(
                 OutlinedTextField(
                     value           = time,
                     onValueChange   = { time = it },
-                    placeholder     = { Text("Select or enter time", color = TextMuted) },
+                    placeholder     = { Text("Select time (e.g. 09:30)", color = TextMuted) },
                     singleLine      = true,
-                    modifier        = Modifier.fillMaxWidth(),
+                    trailingIcon    = {
+                        IconButton(onClick = {
+                            openTimePicker(context, time) { selectedTime ->
+                                time = selectedTime
+                            }
+                        }) {
+                            Icon(
+                                imageVector = Icons.Outlined.AccessTime,
+                                contentDescription = "Select time",
+                                tint = TealPrimary
+                            )
+                        }
+                    },
+                    modifier        = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            openTimePicker(context, time) { selectedTime ->
+                                time = selectedTime
+                            }
+                        },
                     shape           = RoundedCornerShape(14.dp),
                     colors          = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor      = TealPrimary,
@@ -592,6 +816,39 @@ private fun ActivityDialog(
     }
 }
 
+private fun formatDayHeader(isoDate: String): String {
+    if (isoDate.isBlank()) return ""
+    val clean = isoDate.trim().take(10)
+    return runCatching {
+        val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val formatter = SimpleDateFormat("EEE, d MMM", Locale.US)
+        val date = parser.parse(clean)
+        if (date != null) formatter.format(date) else clean
+    }.getOrDefault(clean)
+}
+
+private fun openTimePicker(
+    context: android.content.Context,
+    currentTime: String,
+    onTimeSelected: (String) -> Unit
+) {
+    val parts = currentTime.split(":")
+    val now = Calendar.getInstance()
+    val initHour = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: now.get(Calendar.HOUR_OF_DAY)
+    val initMinute = parts.getOrNull(1)?.trim()?.take(2)?.toIntOrNull() ?: now.get(Calendar.MINUTE)
+
+    TimePickerDialog(
+        context,
+        { _, hourOfDay, minute ->
+            val formatted = String.format(Locale.US, "%02d:%02d", hourOfDay, minute)
+            onTimeSelected(formatted)
+        },
+        initHour,
+        initMinute,
+        true
+    ).show()
+}
+
 // ─── Icon picker grid ─────────────────────────────────────────────────────────
 @Composable
 private fun IconPickerGrid(
@@ -621,34 +878,14 @@ private fun IconPickerGrid(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector        = activityIcon(opt.iconType),
+                            imageVector = activityIcon(opt.iconType),
                             contentDescription = opt.label,
-                            tint               = if (isSelected) Color.White else TealPrimary,
-                            modifier           = Modifier.size(22.dp)
+                            tint = if (isSelected) Color.White else TealPrimary,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
-                // fill remainder of last row
-                repeat(5 - rowIcons.size) { Spacer(Modifier.size(50.dp)) }
             }
         }
     }
-
-    // Legend below grid
-    Spacer(Modifier.height(6.dp))
-    Text(
-        text     = activityIconOptions.find { it.key == selectedKey }?.label ?: "",
-        fontSize = 12.sp,
-        color    = TealPrimary,
-        fontWeight = FontWeight.Medium
-    )
-}
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-private fun formatDayHeader(dateStr: String): String {
-    return try {
-        val sdf  = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-        val date = sdf.parse(dateStr) ?: return dateStr
-        SimpleDateFormat("d MMM", Locale.getDefault()).format(date)
-    } catch (_: Exception) { dateStr }
 }
