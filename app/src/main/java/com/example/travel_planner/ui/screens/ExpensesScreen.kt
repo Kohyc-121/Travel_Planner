@@ -1,6 +1,10 @@
 package com.example.travel_planner.ui.screens
 
+import android.app.DatePickerDialog
 import android.widget.Toast
+import com.example.travel_planner.data.DocumentUtils
+import com.example.travel_planner.data.TripDateUtils
+import java.util.Calendar
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DirectionsTransit
 import androidx.compose.material.icons.outlined.Hotel
@@ -413,11 +418,13 @@ fun ExpensesScreen(
             title = "Add Expenses",
             confirmText = "Add",
             showDeleteButton = false,
+            tripStartDate = activeTrip.startDate,
+            tripEndDate = activeTrip.endDate,
             initialExpense = null,
             isBusy = isSavingExpense,
             onDismiss = { if (!isSavingExpense) showAddExpenseDialog = false },
             onDeleteClick = {},
-            onSubmit = { title, price, category, note ->
+            onSubmit = { title, price, category, spentAt ->
                 isSavingExpense = true
                 coroutineScope.launch {
                     val result = ExpenseRepository.createExpense(
@@ -425,7 +432,7 @@ fun ExpensesScreen(
                         title = title,
                         amount = price,
                         category = category,
-                        note = note
+                        spentAt = spentAt
                     )
                     isSavingExpense = false
                     result.onSuccess {
@@ -450,6 +457,8 @@ fun ExpensesScreen(
             title = "Edit Expenses",
             confirmText = "Save Changes",
             showDeleteButton = true,
+            tripStartDate = activeTrip?.startDate.orEmpty(),
+            tripEndDate = activeTrip?.endDate.orEmpty(),
             initialExpense = expense,
             isBusy = isSavingExpense,
             onDismiss = { if (!isSavingExpense) editingExpense = null },
@@ -457,7 +466,7 @@ fun ExpensesScreen(
                 editingExpense = null
                 expenseToDelete = expense
             },
-            onSubmit = { title, price, category, note ->
+            onSubmit = { title, price, category, spentAt ->
                 isSavingExpense = true
                 coroutineScope.launch {
                     val result = ExpenseRepository.updateExpense(
@@ -465,7 +474,7 @@ fun ExpensesScreen(
                         title = title,
                         amount = price,
                         category = category,
-                        note = note
+                        spentAt = spentAt
                     )
                     isSavingExpense = false
                     result.onSuccess {
@@ -750,18 +759,60 @@ private fun RecentExpenseRow(
     }
 }
 
+private fun startOfDayMillis(isoDate: String): Long? {
+    if (isoDate.isBlank()) return null
+    val parts = isoDate.trim().take(10).split("-")
+    if (parts.size != 3) return null
+    val y = parts[0].toIntOrNull() ?: return null
+    val m = (parts[1].toIntOrNull() ?: return null) - 1
+    val d = parts[2].toIntOrNull() ?: return null
+    val cal = Calendar.getInstance().apply {
+        set(y, m, d, 0, 0, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return cal.timeInMillis
+}
+
+private fun endOfDayMillis(isoDate: String): Long? {
+    if (isoDate.isBlank()) return null
+    val parts = isoDate.trim().take(10).split("-")
+    if (parts.size != 3) return null
+    val y = parts[0].toIntOrNull() ?: return null
+    val m = (parts[1].toIntOrNull() ?: return null) - 1
+    val d = parts[2].toIntOrNull() ?: return null
+    val cal = Calendar.getInstance().apply {
+        set(y, m, d, 23, 59, 59)
+        set(Calendar.MILLISECOND, 999)
+    }
+    return cal.timeInMillis
+}
+
 @Composable
 private fun ExpenseFormDialog(
     title: String,
     confirmText: String,
     showDeleteButton: Boolean,
+    tripStartDate: String = "",
+    tripEndDate: String = "",
     initialExpense: ExpenseEntity?,
     isBusy: Boolean,
     onDismiss: () -> Unit,
     onDeleteClick: () -> Unit,
-    onSubmit: (title: String, price: Double, category: ExpenseCategory, note: String) -> Unit
+    onSubmit: (title: String, price: Double, category: ExpenseCategory, spentAt: String) -> Unit
 ) {
     val context = LocalContext.current
+    val todayIso = remember { DocumentUtils.todayIsoDate() }
+    val initialDate = remember(initialExpense, tripStartDate, tripEndDate) {
+        val expDate = initialExpense?.spentAt?.take(10)
+        when {
+            !expDate.isNullOrBlank() -> expDate
+            tripStartDate.isNotBlank() && tripEndDate.isNotBlank() -> {
+                if (todayIso >= tripStartDate && todayIso <= tripEndDate) todayIso else tripStartDate
+            }
+            tripStartDate.isNotBlank() -> tripStartDate
+            else -> todayIso
+        }
+    }
 
     var expenseTitle by remember(initialExpense) { mutableStateOf(initialExpense?.title.orEmpty()) }
     var priceText by remember(initialExpense) {
@@ -777,10 +828,35 @@ private fun ExpenseFormDialog(
             initialExpense?.let { ExpenseCategory.fromLabel(it.category) } ?: ExpenseCategory.FOOD
         )
     }
-    var note by remember(initialExpense) { mutableStateOf(initialExpense?.note.orEmpty()) }
+    var expenseDate by remember(initialExpense) { mutableStateOf(initialDate) }
+
     var titleError by remember { mutableStateOf<String?>(null) }
     var priceError by remember { mutableStateOf<String?>(null) }
+    var dateError by remember { mutableStateOf<String?>(null) }
     var showCategoryDropdown by remember { mutableStateOf(false) }
+
+    fun openExpenseDatePicker() {
+        val cal = Calendar.getInstance()
+        val initIso = expenseDate.ifBlank { tripStartDate }
+        startOfDayMillis(initIso)?.let { cal.timeInMillis = it }
+
+        val dialog = DatePickerDialog(
+            context,
+            { _, year, month, dayOfMonth ->
+                val selected = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, dayOfMonth)
+                expenseDate = selected
+                if (dateError != null) dateError = null
+            },
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH),
+            cal.get(Calendar.DAY_OF_MONTH)
+        )
+
+        startOfDayMillis(tripStartDate)?.let { dialog.datePicker.minDate = it }
+        endOfDayMillis(tripEndDate)?.let { dialog.datePicker.maxDate = it }
+
+        dialog.show()
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -960,28 +1036,47 @@ private fun ExpenseFormDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Field 4: Note (optional)
+                // Field 4: Date Selector
                 Text(
-                    text = "Note (optional)",
+                    text = "Date",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = ExpenseColors.PrimaryText
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    enabled = !isBusy,
-                    placeholder = { Text("Enter note (optional)", fontSize = 13.sp, color = ExpenseColors.SecondaryText) },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ExpenseColors.TealPrimary,
-                        unfocusedBorderColor = Color(0xFFDCE6EB),
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White
-                    ),
-                    modifier = Modifier.fillMaxWidth().height(80.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White)
+                        .border(1.dp, if (dateError != null) Color(0xFFE52E2E) else Color(0xFFDCE6EB), RoundedCornerShape(14.dp))
+                        .clickable(enabled = !isBusy) { openExpenseDatePicker() }
+                        .padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (expenseDate.isNotBlank()) TripDateUtils.formatDisplayDate(expenseDate) else "Select date",
+                        fontSize = 13.sp,
+                        color = if (expenseDate.isBlank()) ExpenseColors.SecondaryText else ExpenseColors.PrimaryText
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.CalendarToday,
+                        contentDescription = "Select date",
+                        tint = ExpenseColors.TealPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                dateError?.let { msg ->
+                    Text(
+                        text = msg,
+                        color = Color(0xFFE52E2E),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(20.dp))
 
@@ -990,8 +1085,11 @@ private fun ExpenseFormDialog(
                     onClick = {
                         titleError = null
                         priceError = null
+                        dateError = null
 
                         val parsedPrice = priceText.toDoubleOrNull()
+                        val minDate = tripStartDate.trim().take(10)
+                        val maxDate = tripEndDate.trim().take(10)
                         var hasError = false
 
                         if (expenseTitle.isBlank()) {
@@ -1004,9 +1102,17 @@ private fun ExpenseFormDialog(
                             hasError = true
                         }
 
+                        if (expenseDate.isBlank()) {
+                            dateError = "Expense date is required."
+                            hasError = true
+                        } else if (minDate.isNotBlank() && maxDate.isNotBlank() && (expenseDate < minDate || expenseDate > maxDate)) {
+                            dateError = "Expense date must be within trip dates ($minDate to $maxDate)."
+                            hasError = true
+                        }
+
                         if (hasError) return@Button
 
-                        onSubmit(expenseTitle.trim(), parsedPrice!!, category, note.trim())
+                        onSubmit(expenseTitle.trim(), parsedPrice!!, category, expenseDate)
                     },
                     enabled = !isBusy,
                     shape = RoundedCornerShape(30.dp),

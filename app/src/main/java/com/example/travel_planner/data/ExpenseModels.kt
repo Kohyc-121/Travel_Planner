@@ -41,7 +41,7 @@ data class NewExpenseRequest(
     @SerialName("title") val title: String,
     @SerialName("amount") val amount: Double,
     @SerialName("category") val category: String,
-    @SerialName("note") val note: String? = null
+    @SerialName("spent_at") val spentAt: String? = null
 )
 
 data class ExpensesUiState(
@@ -128,7 +128,7 @@ object ExpenseRepository {
         title: String,
         amount: Double,
         category: ExpenseCategory,
-        note: String?
+        spentAt: String? = null
     ): Result<Unit> = runCatching {
         val userId = SupabaseProvider.client.auth.currentUserOrNull()?.id
             ?: error("User is not logged in.")
@@ -139,7 +139,7 @@ object ExpenseRepository {
             title = title.trim(),
             amount = amount,
             category = category.label,
-            note = note?.trim()?.takeIf { it.isNotEmpty() }
+            spentAt = spentAt?.trim()?.takeIf { it.isNotEmpty() }
         )
         SupabaseProvider.client.postgrest["expenses"].insert(payload)
     }
@@ -149,15 +149,15 @@ object ExpenseRepository {
         title: String,
         amount: Double,
         category: ExpenseCategory,
-        note: String?
+        spentAt: String? = null
     ): Result<Unit> = runCatching {
-        val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanDate = spentAt?.trim()?.takeIf { it.isNotEmpty() }
         SupabaseProvider.client.postgrest["expenses"].update(
             {
                 set("title", title.trim())
                 set("amount", amount)
                 set("category", category.label)
-                set("note", cleanNote)
+                set("spent_at", cleanDate)
             }
         ) {
             filter { eq("id", expenseId) }

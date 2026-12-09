@@ -149,30 +149,80 @@ fun buildPlannerItems(
     trip: TripSummary = TripSummary(),
     documentsSummary: String = "No documents",
     isDocumentsWarning: Boolean = false
-): List<PlannerMenuItem> = listOf(
-    PlannerMenuItem(
-        PlannerCategory.TRIP,
-        "Trip",
-        when (tripCount) {
-            0 -> "0 plans scheduled"
-            1 -> "1 plan scheduled"
-            else -> "$tripCount plans scheduled"
-        },
-        AppDestination.Trip
-    ),
-    PlannerMenuItem(PlannerCategory.PACKING, "Packing", trip.packingSummary, AppDestination.Packing),
-    PlannerMenuItem(PlannerCategory.EXPENSES, "Expenses", trip.remainingBudget, AppDestination.Expenses, isWarningTone = true),
-    PlannerMenuItem(PlannerCategory.BOOKINGS, "Bookings", "${trip.bookingsCount} reservations", AppDestination.Bookings),
-    PlannerMenuItem(PlannerCategory.ACTIVITY, "Itinerary", "${trip.activitiesCount} planned Activity", AppDestination.Activity),
-    PlannerMenuItem(
-        PlannerCategory.DOCUMENTS,
-        "Documents",
-        documentsSummary,
-        AppDestination.Documents,
-        isWarningTone = isDocumentsWarning,
-        isAlertSubtitle = isDocumentsWarning
+): List<PlannerMenuItem> {
+    val isTripWarning = tripCount == 0
+    val isPackingWarning = trip.packingSummary.contains("not packed", ignoreCase = true) || trip.packingSummary.contains("0 items", ignoreCase = true)
+    val isExpensesWarning = trip.remainingBudget.contains("Over budget", ignoreCase = true)
+    val isBookingsWarning = trip.bookingsCount == 0
+    val isActivitiesWarning = trip.activitiesCount == 0
+
+    val bookingsLabel = when (trip.bookingsCount) {
+        0 -> "No bookings reserved"
+        1 -> "1 reservation"
+        else -> "${trip.bookingsCount} reservations"
+    }
+
+    val activitiesLabel = when (trip.activitiesCount) {
+        0 -> "Nothing planned yet"
+        1 -> "1 planned activity"
+        else -> "${trip.activitiesCount} planned activities"
+    }
+
+    return listOf(
+        PlannerMenuItem(
+            PlannerCategory.TRIP,
+            "Trip",
+            when (tripCount) {
+                0 -> "0 plans scheduled"
+                1 -> "1 plan scheduled"
+                else -> "$tripCount plans scheduled"
+            },
+            AppDestination.Trip,
+            isWarningTone = isTripWarning,
+            isAlertSubtitle = isTripWarning
+        ),
+        PlannerMenuItem(
+            PlannerCategory.PACKING,
+            "Packing",
+            trip.packingSummary,
+            AppDestination.Packing,
+            isWarningTone = isPackingWarning,
+            isAlertSubtitle = isPackingWarning
+        ),
+        PlannerMenuItem(
+            PlannerCategory.EXPENSES,
+            "Expenses",
+            trip.remainingBudget,
+            AppDestination.Expenses,
+            isWarningTone = isExpensesWarning,
+            isAlertSubtitle = isExpensesWarning
+        ),
+        PlannerMenuItem(
+            PlannerCategory.BOOKINGS,
+            "Bookings",
+            bookingsLabel,
+            AppDestination.Bookings,
+            isWarningTone = isBookingsWarning,
+            isAlertSubtitle = isBookingsWarning
+        ),
+        PlannerMenuItem(
+            PlannerCategory.ACTIVITY,
+            "Itinerary",
+            activitiesLabel,
+            AppDestination.Activity,
+            isWarningTone = isActivitiesWarning,
+            isAlertSubtitle = isActivitiesWarning
+        ),
+        PlannerMenuItem(
+            PlannerCategory.DOCUMENTS,
+            "Documents",
+            documentsSummary,
+            AppDestination.Documents,
+            isWarningTone = isDocumentsWarning,
+            isAlertSubtitle = isDocumentsWarning
+        )
     )
-)
+}
 
 // ---------- Date Helpers ----------
 
@@ -394,10 +444,24 @@ object DashboardRepository {
         val documents = documentsDeferred.await()
 
         val totalSpent = expenses.sumOf { it.amount }
-        val remaining = (trip.budgetAmount - totalSpent).coerceAtLeast(0.0)
-        val formattedRemaining = NumberFormat.getNumberInstance(Locale.US).format(remaining.toLong())
+        val remainingBudget = if (totalSpent > trip.budgetAmount) {
+            val overAmount = totalSpent - trip.budgetAmount
+            val formattedOver = NumberFormat.getNumberInstance(Locale.US).format(overAmount.toLong())
+            "Over budget by ${trip.currencySymbol}$formattedOver"
+        } else {
+            val remaining = trip.budgetAmount - totalSpent
+            val formattedRemaining = NumberFormat.getNumberInstance(Locale.US).format(remaining.toLong())
+            "${trip.currencySymbol}$formattedRemaining remaining"
+        }
+
         val unpackedCount = packing.count { !it.isPacked }
         val isPacked = packing.isNotEmpty() && unpackedCount == 0
+
+        val packingText = when {
+            packing.isEmpty() -> "0 items packed"
+            unpackedCount > 0 -> "$unpackedCount items not packed"
+            else -> "All packed"
+        }
 
         TripSummary(
             id = trip.id,
@@ -408,14 +472,10 @@ object DashboardRepository {
             isPlanned = plans.isNotEmpty(),
             isPacked = isPacked,
             plansSummary = "${plans.size} plans scheduled",
-            packingSummary = when {
-                packing.isEmpty() -> "1 trip not packed"
-                unpackedCount > 0 -> "$unpackedCount items not packed"
-                else -> "All packed"
-            },
-            remainingBudget = "${trip.currencySymbol}$formattedRemaining remaining",
+            packingSummary = packingText,
+            remainingBudget = remainingBudget,
             bookingsCount = bookings.size,
-            activitiesCount = activities.count { it.isPlanned },
+            activitiesCount = activities.size,
             alertsCount = documents.count { it.hasAlert }
         )
     }

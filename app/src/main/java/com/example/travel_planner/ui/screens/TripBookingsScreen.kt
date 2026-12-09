@@ -98,8 +98,6 @@ fun TripBookingsScreen(
                 } else {
                     ""
                 },
-                tripStartDate = trip?.startDate?.trim()?.take(10).orEmpty(),
-                tripEndDate = trip?.endDate?.trim()?.take(10).orEmpty(),
                 currencySymbol = trip?.currencySymbol ?: "RM",
                 bookings = bookings,
                 isLoading = false
@@ -297,8 +295,6 @@ fun TripBookingsScreen(
             showCategoryToggle = true,
             showDeleteButton = false,
             currencySymbol = uiState.currencySymbol,
-            tripStartDate = uiState.tripStartDate,
-            tripEndDate = uiState.tripEndDate,
             initialBooking = null,
             isBusy = isSaving,
             onDismiss = { if (!isSaving) showAddDialog = false },
@@ -369,8 +365,6 @@ fun TripBookingsScreen(
             showCategoryToggle = false,
             showDeleteButton = true,
             currencySymbol = uiState.currencySymbol,
-            tripStartDate = uiState.tripStartDate,
-            tripEndDate = uiState.tripEndDate,
             initialBooking = booking,
             isBusy = isSaving,
             onDismiss = { if (!isSaving) editingBooking = null },
@@ -930,64 +924,26 @@ private fun BookingFormDialog(
     var checkInDateError by remember { mutableStateOf<String?>(null) }
     var checkOutDateError by remember { mutableStateOf<String?>(null) }
 
-    fun parseLocalCalendar(isoDate: String): Calendar? {
-        val parts = isoDate.trim().take(10).split("-")
-        if (parts.size != 3) return null
-        val year = parts[0].toIntOrNull() ?: return null
-        val month = parts[1].toIntOrNull()?.minus(1) ?: return null
-        val day = parts[2].toIntOrNull() ?: return null
-        return Calendar.getInstance().apply {
-            set(year, month, day, 0, 0, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-    }
-
-    fun openDatePicker(
-        currentIso: String,
-        minIsoOverride: String = "",
-        onDateSelected: (String) -> Unit
-    ) {
-        val effectiveMinIso = when {
-            tripStartDate.isNotBlank() && minIsoOverride.isNotBlank() -> maxOf(tripStartDate, minIsoOverride)
-            minIsoOverride.isNotBlank() -> minIsoOverride
-            else -> tripStartDate
-        }
-        val minCal = parseLocalCalendar(effectiveMinIso)
-        val maxCal = parseLocalCalendar(tripEndDate)?.apply {
-            set(Calendar.HOUR_OF_DAY, 23)
-            set(Calendar.MINUTE, 59)
-            set(Calendar.SECOND, 59)
-            set(Calendar.MILLISECOND, 999)
-        }
-        val minMs = minCal?.timeInMillis
-        val maxMs = maxCal?.timeInMillis
-
-        val initCal = parseLocalCalendar(currentIso.ifBlank { effectiveMinIso }) ?: Calendar.getInstance()
-        if (minMs != null && initCal.timeInMillis < minMs) {
-            initCal.timeInMillis = minMs
-        }
-        if (maxMs != null && initCal.timeInMillis > maxMs) {
-            initCal.timeInMillis = maxMs
-        }
-
+    fun openDatePicker(currentIso: String, onDateSelected: (String) -> Unit) {
+        val cal = Calendar.getInstance()
+        val initIso = currentIso.ifBlank { tripStartDate }
+        TripDateUtils.isoDateToMillis(initIso)?.let { cal.timeInMillis = it }
         val dialog = DatePickerDialog(
             context,
             { _, year, month, dayOfMonth ->
                 val selected = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, dayOfMonth)
                 onDateSelected(selected)
             },
-            initCal.get(Calendar.YEAR),
-            initCal.get(Calendar.MONTH),
-            initCal.get(Calendar.DAY_OF_MONTH)
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH),
+            cal.get(Calendar.DAY_OF_MONTH)
         )
 
         // Restrict DatePicker min/max date to the active trip date range
-        if (minMs != null && (maxMs == null || minMs <= maxMs)) {
-            dialog.datePicker.minDate = minMs
-        }
-        if (maxMs != null && (minMs == null || minMs <= maxMs)) {
-            dialog.datePicker.maxDate = maxMs
-        }
+        val minMs = TripDateUtils.isoDateToMillis(tripStartDate)
+        val maxMs = TripDateUtils.isoDateToMillis(tripEndDate)
+        if (minMs != null) dialog.datePicker.minDate = minMs
+        if (maxMs != null) dialog.datePicker.maxDate = maxMs
 
         dialog.show()
     }
@@ -1406,10 +1362,7 @@ private fun BookingFormDialog(
                         placeholder = "Select check-out date",
                         enabled = !isBusy,
                         onClick = {
-                            openDatePicker(
-                                currentIso = checkOutIso.ifBlank { checkInIso },
-                                minIsoOverride = checkInIso
-                            ) { selected ->
+                            openDatePicker(checkOutIso.ifBlank { checkInIso }) { selected ->
                                 checkOutIso = selected
                                 if (checkOutDateError != null) checkOutDateError = null
                             }
@@ -1472,19 +1425,6 @@ private fun BookingFormDialog(
                         checkInDateError = null
                         checkOutDateError = null
 
-                        fun isWithinTripRange(dateIso: String): Boolean {
-                            val clean = dateIso.trim().take(10)
-                            if (tripStartDate.isNotBlank() && clean < tripStartDate) return false
-                            if (tripEndDate.isNotBlank() && clean > tripEndDate) return false
-                            return true
-                        }
-
-                        val rangeHint = if (tripStartDate.isNotBlank() && tripEndDate.isNotBlank()) {
-                            " (${TripDateUtils.formatDateRange(tripStartDate, tripEndDate)})"
-                        } else {
-                            ""
-                        }
-
                         val parsedPrice = priceText.toDoubleOrNull() ?: 0.0
                         if (selectedCategory == BookingCategory.FLIGHT) {
                             var hasError = false
@@ -1503,9 +1443,6 @@ private fun BookingFormDialog(
                             }
                             if (flightDateIso.isBlank()) {
                                 flightDateError = "Please select a flight date."
-                                hasError = true
-                            } else if (!isWithinTripRange(flightDateIso)) {
-                                flightDateError = "Flight date must be within the trip dates$rangeHint."
                                 hasError = true
                             }
                             if (departTime.isBlank() || arriveTime.isBlank()) {
@@ -1534,15 +1471,9 @@ private fun BookingFormDialog(
                             if (checkInIso.isBlank()) {
                                 checkInDateError = "Please select check-in date."
                                 hasError = true
-                            } else if (!isWithinTripRange(checkInIso)) {
-                                checkInDateError = "Check-in date must be within the trip dates$rangeHint."
-                                hasError = true
                             }
                             if (checkOutIso.isBlank()) {
                                 checkOutDateError = "Please select check-out date."
-                                hasError = true
-                            } else if (!isWithinTripRange(checkOutIso)) {
-                                checkOutDateError = "Check-out date must be within the trip dates$rangeHint."
                                 hasError = true
                             } else if (checkInIso.isNotBlank() && checkOutIso < checkInIso) {
                                 checkOutDateError = "Check-out date must be after check-in date."

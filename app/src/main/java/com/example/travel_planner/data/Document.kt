@@ -108,6 +108,31 @@ data class TravelDocumentEntity(
         return false
     }
 
+    fun tripCoverageStatusText(tripStartIso: String?, tripEndIso: String?): String {
+        val cleanExpiry = expiryDate.trim().take(10)
+        val cleanIssue = issueDate.trim().take(10)
+        val todayIso = DocumentUtils.todayIsoDate()
+
+        if (cleanExpiry.isNotBlank() && cleanExpiry < todayIso) return "Expired"
+
+        val tripStart = tripStartIso?.trim()?.take(10).orEmpty()
+        val tripEnd = tripEndIso?.trim()?.take(10).orEmpty()
+
+        if (tripEnd.isNotBlank() && cleanExpiry.isNotBlank() && cleanExpiry < tripEnd) {
+            return "Expiring before trip"
+        }
+
+        if (tripStart.isNotBlank() && cleanIssue.isNotBlank() && cleanIssue > tripStart) {
+            return "Not valid for trip"
+        }
+
+        return "Valid"
+    }
+
+    fun isInvalidForTrip(tripStartIso: String?, tripEndIso: String?): Boolean {
+        return tripCoverageStatusText(tripStartIso, tripEndIso) != "Valid"
+    }
+
     fun subtitleText(): String {
         return if (category == DocumentCategory.INSURANCE && issueDate.isNotBlank() && expiryDate.isNotBlank()) {
             val range = TripDateUtils.formatDateRange(issueDate, expiryDate)
@@ -150,8 +175,11 @@ data class DocumentsUiState(
     val documents: List<TravelDocumentEntity> = emptyList(),
     val selectedTab: DocumentFilterTab = DocumentFilterTab.ALL,
     val expiringInsuranceDoc: TravelDocumentEntity? = null,
+    val alertDoc: TravelDocumentEntity? = null,
+    val tripStartIsoDate: String = "",
     val tripEndIsoDate: String = "",
     val tripEndDateText: String = "",
+    val tripTitle: String = "",
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 ) {
