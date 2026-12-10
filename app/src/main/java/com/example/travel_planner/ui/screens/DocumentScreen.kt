@@ -81,12 +81,15 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.travel_planner.data.DashboardRepository
 import com.example.travel_planner.data.DocumentCategory
+import com.example.travel_planner.data.DocumentCoverageAlert
+import com.example.travel_planner.data.DocumentCoverageEvaluator
 import com.example.travel_planner.data.DocumentFilterTab
 import com.example.travel_planner.data.DocumentRepository
 import com.example.travel_planner.data.DocumentUtils
 import com.example.travel_planner.data.DocumentsUiState
 import com.example.travel_planner.data.TravelDocumentEntity
 import com.example.travel_planner.data.TripDateUtils
+import com.example.travel_planner.data.TripEntity
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Locale
@@ -137,25 +140,17 @@ fun DocumentScreen(
             uiState = uiState.copy(isLoading = uiState.documents.isEmpty(), errorMessage = null)
             val docs = DocumentRepository.loadAllDocuments()
             val trips = DashboardRepository.loadTrips()
-            val activeTrip = trips.firstOrNull()
-            val tripStartIso = activeTrip?.startDate.orEmpty()
-            val tripEndIso = activeTrip?.endDate.orEmpty()
-            val tripTitle = activeTrip?.title.orEmpty()
-
-            val alertDoc = docs.firstOrNull { doc ->
-                doc.isInvalidForTrip(tripStartIso, tripEndIso)
-            }
+            val activeTrips = DocumentCoverageEvaluator.filterActiveTrips(trips)
+            val alert = DocumentCoverageEvaluator.buildAlert(
+                documents = docs,
+                activeTrips = activeTrips
+            )
 
             uiState = uiState.copy(
                 documents = docs,
-                expiringInsuranceDoc = alertDoc ?: docs.firstOrNull { doc ->
-                    doc.category == DocumentCategory.INSURANCE && doc.isExpiredOrEndingBefore(tripEndIso)
-                },
-                alertDoc = alertDoc,
-                tripStartIsoDate = tripStartIso,
-                tripEndIsoDate = tripEndIso,
-                tripEndDateText = DocumentUtils.formatShortDate(tripEndIso),
-                tripTitle = tripTitle,
+                activeTrips = activeTrips,
+                selectedTripId = null,
+                coverageAlert = alert,
                 isLoading = false
             )
         }
@@ -201,13 +196,16 @@ fun DocumentScreen(
                     .padding(horizontal = 24.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                uiState.alertDoc?.let { alertDoc ->
+                uiState.coverageAlert?.let { alert ->
                     InsuranceWarningBanner(
-                        docTitle = alertDoc.displayTitle,
-                        statusText = alertDoc.tripCoverageStatusText(uiState.tripStartIsoDate, uiState.tripEndIsoDate),
-                        tripTitle = uiState.tripTitle,
-                        tripEndDateText = uiState.tripEndDateText,
-                        onReviewPolicyClick = { editingDocument = alertDoc }
+                        alert = alert,
+                        onActionClick = {
+                            if (alert.reviewDocument != null) {
+                                editingDocument = alert.reviewDocument
+                            } else {
+                                showAddDialog = true
+                            }
+                        }
                     )
                 }
 
@@ -339,12 +337,12 @@ fun DocumentScreen(
                     ) {
                         items(
                             items = uiState.filteredDocuments,
-                            key = { if (it.documentId != 0L) it.documentId else it.hashCode() }
+                            key = { if (it.documentId != "") it.documentId else it.hashCode() }
                         ) { document ->
                             DocumentCard(
                                 document = document,
-                                tripStartIsoDate = uiState.tripStartIsoDate,
-                                tripEndIsoDate = uiState.tripEndIsoDate,
+                                activeTrips = uiState.activeTrips,
+                                selectedTripId = uiState.selectedTripId,
                                 onEdit = { editingDocument = document },
                                 onDeleteRequest = { documentToDelete = document }
                             )
@@ -443,8 +441,14 @@ fun DocumentScreen(
             onConfirmDelete = {
                 isDeleting = true
                 val targetId = doc.documentId
+                val remainingDocs = uiState.documents.filter { it.documentId != targetId }
                 uiState = uiState.copy(
-                    documents = uiState.documents.filter { it.documentId != targetId }
+                    documents = remainingDocs,
+                    coverageAlert = DocumentCoverageEvaluator.buildAlert(
+                        documents = remainingDocs,
+                        activeTrips = uiState.activeTrips,
+                        selectedTripId = uiState.selectedTripId
+                    )
                 )
                 coroutineScope.launch {
                     val result = DocumentRepository.deleteDocument(targetId)
@@ -498,15 +502,19 @@ private fun DocumentFilterPill(
 @Composable
 private fun DocumentCard(
     document: TravelDocumentEntity,
-    tripStartIsoDate: String,
-    tripEndIsoDate: String,
+    activeTrips: List<TripEntity>,
+    selectedTripId: String?,
     onEdit: () -> Unit,
     onDeleteRequest: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
-    val statusText = document.tripCoverageStatusText(tripStartIsoDate, tripEndIsoDate)
-    val isWarning = statusText != "Valid"
+    val coverage = document.evaluateCoverage(
+        trips = activeTrips,
+        selectedTripId = selectedTripId
+    )
+    val statusText = coverage.statusText
+    val isWarning = !coverage.isValid
 
     val badgeBg = if (isWarning) DocumentColors.AmberIconBg else DocumentColors.TealIconBg
     val badgeTint = if (isWarning) DocumentColors.AmberTint else DocumentColors.TealIconTint
@@ -626,14 +634,21 @@ private fun DocumentCard(
                 Text(
                     text = document.metadataLineText(),
                     fontSize = 11.sp,
-                    color = DocumentColors.SecondaryText
+                    color = DocumentColors.SecondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Text(
                     text = statusText,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = statusColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable(onClick = onEdit)
                 )
             }
@@ -643,11 +658,8 @@ private fun DocumentCard(
 
 @Composable
 private fun InsuranceWarningBanner(
-    docTitle: String,
-    statusText: String,
-    tripTitle: String,
-    tripEndDateText: String,
-    onReviewPolicyClick: () -> Unit
+    alert: DocumentCoverageAlert,
+    onActionClick: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -682,14 +694,8 @@ private fun InsuranceWarningBanner(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                val bodyMessage = when (statusText) {
-                    "Expired" -> "$docTitle is expired. Please update it before your trip."
-                    "Expiring before trip" -> "$docTitle expires before your trip ends on $tripEndDateText."
-                    "Not valid for trip" -> "$docTitle issue date is after your trip start date."
-                    else -> "$docTitle needs review for your trip."
-                }
                 Text(
-                    text = bodyMessage,
+                    text = alert.message,
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     color = DocumentColors.AmberTint.copy(alpha = 0.85f)
@@ -698,11 +704,11 @@ private fun InsuranceWarningBanner(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Review document",
+                    text = alert.actionLabel,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = DocumentColors.AmberTint,
-                    modifier = Modifier.clickable(onClick = onReviewPolicyClick)
+                    modifier = Modifier.clickable(onClick = onActionClick)
                 )
             }
         }

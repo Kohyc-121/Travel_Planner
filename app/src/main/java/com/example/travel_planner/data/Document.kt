@@ -15,6 +15,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNames
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -62,7 +63,7 @@ enum class DocumentFilterTab(val label: String) {
 data class TravelDocumentEntity(
     @SerialName("documentId")
     @JsonNames("document_id", "id")
-    val documentId: Long = 0L,
+    val documentId: String = "",
 
     @SerialName("userId")
     @JsonNames("user_id")
@@ -108,29 +109,130 @@ data class TravelDocumentEntity(
         return false
     }
 
-    fun tripCoverageStatusText(tripStartIso: String?, tripEndIso: String?): String {
-        val cleanExpiry = expiryDate.trim().take(10)
-        val cleanIssue = issueDate.trim().take(10)
-        val todayIso = DocumentUtils.todayIsoDate()
+    fun passportValidityCutoffIso(tripEndIso: String?): String? {
+        if (category != DocumentCategory.PASSPORT) return null
+        val tripEnd = tripEndIso?.trim()?.take(10).orEmpty()
+        if (tripEnd.isBlank()) return null
+        return DocumentUtils.addMonthsIso(tripEnd, 3)
+    }
 
-        if (cleanExpiry.isNotBlank() && cleanExpiry < todayIso) return "Expired"
+    fun needsPassportRenewalForTrip(
+        tripStartIso: String?,
+        tripEndIso: String?,
+        todayIso: String = DocumentUtils.todayIsoDate()
+    ): Boolean {
+        if (category != DocumentCategory.PASSPORT) return false
+        val cleanIssue = issueDate.trim().take(10)
+        val cleanExpiry = expiryDate.trim().take(10)
+        if (cleanExpiry.isBlank() || cleanExpiry < todayIso) return false
+
+        val tripStart = tripStartIso?.trim()?.take(10).orEmpty()
+        val tripEnd = tripEndIso?.trim()?.take(10).orEmpty()
+        if (tripStart.isBlank() || tripEnd.isBlank()) return false
+
+        if (cleanIssue.isNotBlank() && cleanIssue > tripStart) return false
+        if (cleanExpiry < tripEnd) return false
+
+        val threeMonthCutoff = DocumentUtils.addMonthsIso(tripEnd, 3) ?: return false
+        return cleanExpiry < threeMonthCutoff
+    }
+
+    fun isValidForTrip(
+        tripStartIso: String?,
+        tripEndIso: String?,
+        todayIso: String = DocumentUtils.todayIsoDate()
+    ): Boolean {
+        val cleanIssue = issueDate.trim().take(10)
+        val cleanExpiry = expiryDate.trim().take(10)
+
+        if (cleanExpiry.isNotBlank() && cleanExpiry < todayIso) return false
 
         val tripStart = tripStartIso?.trim()?.take(10).orEmpty()
         val tripEnd = tripEndIso?.trim()?.take(10).orEmpty()
 
-        if (tripEnd.isNotBlank() && cleanExpiry.isNotBlank() && cleanExpiry < tripEnd) {
-            return "Expiring before trip"
+        if (tripStart.isBlank() || tripEnd.isBlank()) {
+            return cleanExpiry.isBlank() || cleanExpiry >= todayIso
         }
 
-        if (tripStart.isNotBlank() && cleanIssue.isNotBlank() && cleanIssue > tripStart) {
-            return "Not valid for trip"
+        val isIssueValid = cleanIssue.isBlank() || cleanIssue <= tripStart
+        val requiredExpiry = passportValidityCutoffIso(tripEnd) ?: tripEnd
+        val isExpiryValid = cleanExpiry.isBlank() || cleanExpiry >= requiredExpiry
+
+        return isIssueValid && isExpiryValid
+    }
+
+    fun evaluateCoverage(
+        trips: List<TripEntity>,
+        selectedTripId: String? = null,
+        todayIso: String = DocumentUtils.todayIsoDate()
+    ): DocumentTripCoverage {
+        val cleanExpiry = expiryDate.trim().take(10)
+        if (cleanExpiry.isNotBlank() && cleanExpiry < todayIso) {
+            return DocumentTripCoverage(isValid = false, statusText = "Expired")
         }
 
-        return "Valid"
+        val targetTrips = if (!selectedTripId.isNullOrBlank()) {
+            trips.filter { it.id == selectedTripId }
+        } else {
+            trips.filter { trip ->
+                val end = trip.endDate.trim().take(10)
+                end.isBlank() || end >= todayIso
+            }
+        }
+
+        if (targetTrips.isEmpty()) {
+            return DocumentTripCoverage(isValid = true, statusText = "Valid")
+        }
+
+        val tripsNeedingRenewal = if (category == DocumentCategory.PASSPORT) {
+            targetTrips.filter { trip ->
+                needsPassportRenewalForTrip(trip.startDate, trip.endDate, todayIso)
+            }
+        } else {
+            emptyList()
+        }
+
+        if (tripsNeedingRenewal.isNotEmpty()) {
+            return DocumentTripCoverage(isValid = false, statusText = "Needs renewal")
+        }
+
+        val matchingTrips = targetTrips.filter { trip ->
+            isValidForTrip(trip.startDate, trip.endDate, todayIso)
+        }
+
+        if (matchingTrips.isEmpty()) {
+            return DocumentTripCoverage(isValid = false, statusText = "Not valid for trip")
+        }
+
+        val statusText = when {
+            matchingTrips.size == 1 -> {
+                val title = matchingTrips.first().title.trim()
+                if (title.isNotBlank()) "Valid for $title" else "Valid for trip"
+            }
+            else -> "Valid for ${matchingTrips.size} trips"
+        }
+
+        return DocumentTripCoverage(
+            isValid = true,
+            statusText = statusText,
+            matchingTrips = matchingTrips
+        )
+    }
+
+    fun tripCoverageStatusText(tripStartIso: String?, tripEndIso: String?): String {
+        val cleanExpiry = expiryDate.trim().take(10)
+        if (cleanExpiry.isNotBlank() && cleanExpiry < DocumentUtils.todayIsoDate()) {
+            return "Expired"
+        }
+        return if (isValidForTrip(tripStartIso, tripEndIso)) {
+            "Valid for trip"
+        } else {
+            "Not valid for trip"
+        }
     }
 
     fun isInvalidForTrip(tripStartIso: String?, tripEndIso: String?): Boolean {
-        return tripCoverageStatusText(tripStartIso, tripEndIso) != "Valid"
+        return !isValidForTrip(tripStartIso, tripEndIso)
     }
 
     fun subtitleText(): String {
@@ -152,7 +254,7 @@ data class TravelDocumentEntity(
             ""
         }
         return if (issuedPart.isNotBlank()) {
-            "No. $docNoPart  ·  $issuedPart"
+            "No. $docNoPart · $issuedPart"
         } else {
             "No. $docNoPart"
         }
@@ -169,17 +271,182 @@ data class TravelDocumentRequest(
     @SerialName("imageBase64") val imageBase64: String? = null
 )
 
-// ---------- UI State Model ----------
+// ---------- UI State & Multi-Trip Coverage Models ----------
+
+data class DocumentTripCoverage(
+    val isValid: Boolean,
+    val statusText: String,
+    val matchingTrips: List<TripEntity> = emptyList()
+)
+
+data class DocumentCoverageAlert(
+    val message: String,
+    val actionLabel: String,
+    val reviewDocument: TravelDocumentEntity? = null
+)
+
+object DocumentCoverageEvaluator {
+    fun filterActiveTrips(
+        allTrips: List<TripEntity>,
+        todayIso: String = DocumentUtils.todayIsoDate()
+    ): List<TripEntity> {
+        return allTrips
+            .filter { trip ->
+                val end = trip.endDate.trim().take(10)
+                end.isBlank() || end >= todayIso
+            }
+            .sortedBy { it.startDate.trim().take(10) }
+    }
+
+    fun missingRequiredCategories(
+        documents: List<TravelDocumentEntity>,
+        trip: TripEntity,
+        todayIso: String = DocumentUtils.todayIsoDate()
+    ): List<String> {
+        val validForTrip = documents.filter { it.isValidForTrip(trip.startDate, trip.endDate, todayIso) }
+        val missing = mutableListOf<String>()
+        if (validForTrip.none { it.category == DocumentCategory.PASSPORT }) {
+            missing.add("Passport")
+        }
+        if (validForTrip.none { it.category == DocumentCategory.INSURANCE }) {
+            missing.add("Travel insurance")
+        }
+        if (validForTrip.none { it.category == DocumentCategory.VISA || it.category == DocumentCategory.ARRIVAL_CARDS }) {
+            missing.add("Visa or Arrival Card")
+        }
+        return missing
+    }
+
+    fun isTripFullyCovered(
+        documents: List<TravelDocumentEntity>,
+        trip: TripEntity,
+        todayIso: String = DocumentUtils.todayIsoDate()
+    ): Boolean = missingRequiredCategories(documents, trip, todayIso).isEmpty()
+
+    fun buildAlert(
+        documents: List<TravelDocumentEntity>,
+        activeTrips: List<TripEntity>,
+        selectedTripId: String? = null,
+        todayIso: String = DocumentUtils.todayIsoDate()
+    ): DocumentCoverageAlert? {
+        if (documents.isEmpty()) return null
+
+        val scopedTrips = if (!selectedTripId.isNullOrBlank()) {
+            activeTrips.filter { it.id == selectedTripId }
+        } else {
+            activeTrips
+        }
+
+        val passportRenewalMatch = documents
+            .filter { it.category == DocumentCategory.PASSPORT }
+            .firstNotNullOfOrNull { doc ->
+                val affectedTrips = scopedTrips.filter { trip ->
+                    doc.needsPassportRenewalForTrip(trip.startDate, trip.endDate, todayIso)
+                }
+                if (affectedTrips.isNotEmpty()) doc to affectedTrips else null
+            }
+
+        if (passportRenewalMatch != null) {
+            val (passportDoc, affectedTrips) = passportRenewalMatch
+            val tripLabel = affectedTrips.first().title.trim().ifBlank { "your trip" }
+            return DocumentCoverageAlert(
+                message = "Your passport has less than 3 months validity remaining for $tripLabel. Please renew your passport.",
+                actionLabel = "Review document",
+                reviewDocument = passportDoc
+            )
+        }
+
+        val invalidDocs = documents.filter { doc ->
+            !doc.evaluateCoverage(scopedTrips, selectedTripId, todayIso).isValid
+        }
+        if (invalidDocs.isNotEmpty()) {
+            val targetDoc = invalidDocs.first()
+            val isExpired = targetDoc.expiryDate.trim().take(10).let { it.isNotBlank() && it < todayIso }
+            val message = if (isExpired) {
+                "${targetDoc.displayTitle} is expired. Please renew or update it."
+            } else {
+                "${targetDoc.displayTitle} does not cover any active trip dates. Please review or update it."
+            }
+            return DocumentCoverageAlert(
+                message = message,
+                actionLabel = "Review document",
+                reviewDocument = targetDoc
+            )
+        }
+
+        val missingByTrip = scopedTrips.mapNotNull { trip ->
+            val missing = missingRequiredCategories(documents, trip, todayIso)
+            if (missing.isEmpty()) null else trip to missing
+        }
+
+        if (missingByTrip.isNotEmpty()) {
+            val message = if (missingByTrip.size <= 2) {
+                missingByTrip.joinToString(" ") { (trip, missing) ->
+                    val tripLabel = trip.title.trim().ifBlank { "Your trip" }
+                    val reqText = when (missing.size) {
+                        1 -> missing.first()
+                        2 -> "${missing[0]} and ${missing[1]}"
+                        else -> "${missing[0]}, ${missing[1]}, and ${missing[2]}"
+                    }
+                    "$tripLabel still needs $reqText."
+                }
+            } else {
+                "${missingByTrip.size} trips still need required documents (Passport, Travel insurance, and Visa or Arrival Card)."
+            }
+            return DocumentCoverageAlert(
+                message = message,
+                actionLabel = "Upload document",
+                reviewDocument = null
+            )
+        }
+
+        return null
+    }
+
+    fun summarizeForDashboard(
+        documents: List<TravelDocumentEntity>,
+        activeTrips: List<TripEntity>,
+        todayIso: String = DocumentUtils.todayIsoDate()
+    ): Pair<String, Boolean> {
+        if (documents.isEmpty()) {
+            return Pair("No documents", false)
+        }
+
+        val renewalCount = documents.count { doc ->
+            doc.category == DocumentCategory.PASSPORT &&
+                activeTrips.any { trip -> doc.needsPassportRenewalForTrip(trip.startDate, trip.endDate, todayIso) }
+        }
+        if (renewalCount > 0) {
+            val label = if (renewalCount == 1) "1 needs renewal" else "$renewalCount need renewal"
+            return Pair(label, true)
+        }
+
+        val invalidCount = documents.count { doc ->
+            !doc.evaluateCoverage(activeTrips, todayIso = todayIso).isValid
+        }
+        if (invalidCount > 0) {
+            val label = if (invalidCount == 1) "1 needs review" else "$invalidCount need review"
+            return Pair(label, true)
+        }
+
+        val allTripsCovered = activeTrips.isNotEmpty() && activeTrips.all { trip ->
+            isTripFullyCovered(documents, trip, todayIso)
+        }
+        if (allTripsCovered) {
+            return Pair("All covered", false)
+        }
+
+        val countLabel = if (documents.size == 1) "1 valid document" else "${documents.size} valid documents"
+        return Pair(countLabel, false)
+    }
+}
 
 data class DocumentsUiState(
     val documents: List<TravelDocumentEntity> = emptyList(),
+    val activeTrips: List<TripEntity> = emptyList(),
+    val selectedTripId: String? = null,
     val selectedTab: DocumentFilterTab = DocumentFilterTab.ALL,
-    val expiringInsuranceDoc: TravelDocumentEntity? = null,
-    val alertDoc: TravelDocumentEntity? = null,
-    val tripStartIsoDate: String = "",
-    val tripEndIsoDate: String = "",
-    val tripEndDateText: String = "",
-    val tripTitle: String = "",
+    val coverageAlert: DocumentCoverageAlert? = null,
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 ) {
@@ -188,6 +455,13 @@ data class DocumentsUiState(
     val insuranceCount: Int get() = documents.count { it.category == DocumentCategory.INSURANCE }
     val visaCount: Int get() = documents.count { it.category == DocumentCategory.VISA }
     val arrivalCardsCount: Int get() = documents.count { it.category == DocumentCategory.ARRIVAL_CARDS }
+
+    val scopedTrips: List<TripEntity>
+        get() = if (!selectedTripId.isNullOrBlank()) {
+            activeTrips.filter { it.id == selectedTripId }
+        } else {
+            activeTrips
+        }
 
     val filteredDocuments: List<TravelDocumentEntity>
         get() = when (selectedTab) {
@@ -246,7 +520,17 @@ object DocumentUtils {
             timeZone = TimeZone.getTimeZone("UTC")
         }
 
-    fun todayIsoDate(): String = isoFormat.format(Date())
+    fun todayIsoDate(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    fun addMonthsIso(isoDate: String, months: Int): String? {
+        val clean = isoDate.trim().take(10)
+        val parsed = runCatching { isoFormat.parse(clean) }.getOrNull() ?: return null
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            time = parsed
+            add(Calendar.MONTH, months)
+        }
+        return isoFormat.format(cal.time)
+    }
 
     fun formatLongDate(isoDate: String?): String {
         if (isoDate.isNullOrBlank()) return ""
@@ -298,7 +582,7 @@ object DocumentRepository {
     suspend fun loadAllDocuments(): List<TravelDocumentEntity> =
         loadAllDocumentsResult().getOrDefault(emptyList())
 
-    suspend fun getDocumentById(documentId: Long): TravelDocumentEntity? = runCatching {
+    suspend fun getDocumentById(documentId: String): TravelDocumentEntity? = runCatching {
         SupabaseProvider.client.postgrest[TABLE_NAME]
             .select { filter { eq("documentId", documentId) } }
             .decodeSingleOrNull<TravelDocumentEntity>()
@@ -341,7 +625,7 @@ object DocumentRepository {
     }
 
     suspend fun updateDocument(
-        documentId: Long,
+        documentId: String,
         documentType: String,
         documentNo: String,
         issueDate: String,
@@ -376,7 +660,7 @@ object DocumentRepository {
         throw err
     }
 
-    suspend fun deleteDocument(documentId: Long): Result<Unit> = runCatching {
+    suspend fun deleteDocument(documentId: String): Result<Unit> = runCatching {
         SupabaseProvider.client.postgrest[TABLE_NAME].delete {
             filter { eq("documentId", documentId) }
         }

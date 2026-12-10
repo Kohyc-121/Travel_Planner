@@ -101,6 +101,8 @@ data class TripSummary(
     val status: String = "upcoming",
     val isPlanned: Boolean = false,
     val isPacked: Boolean = false,
+    val isDocumented: Boolean = false,
+    val hasDocumentAlert: Boolean = false,
     val plansSummary: String = "0 plans scheduled",
     val packingSummary: String = "No packing items",
     val remainingBudget: String = "RM0 remaining",
@@ -114,6 +116,8 @@ data class TripSummary(
                 remainingBudget.contains("% spent", ignoreCase = true)
         val budgetTone = if (isBudgetWarning) ChipTone.WARNING else ChipTone.INFO
 
+        val isDocPrepared = isDocumented && !hasDocumentAlert
+
         return listOf(
             TripStatusBadge(status, ChipTone.INFO),
             TripStatusBadge(
@@ -123,6 +127,10 @@ data class TripSummary(
             TripStatusBadge(
                 label = if (isPacked) "Packed" else "not Packed",
                 tone = if (isPacked) ChipTone.INFO else ChipTone.WARNING
+            ),
+            TripStatusBadge(
+                label = if (isDocPrepared) "Prepared" else "not Prepared",
+                tone = if (isDocPrepared) ChipTone.INFO else ChipTone.WARNING
             ),
             TripStatusBadge(
                 label = remainingBudget,
@@ -322,9 +330,7 @@ object DashboardRepository {
         val rawTrips = tripsDeferred.await()
         val allDocuments = documentsDeferred.await()
 
-        val orderedTrips = rawTrips.sortedByDescending {
-            it.status.equals("ongoing", ignoreCase = true)
-        }
+        val orderedTrips = orderTripsForDisplay(rawTrips)
 
         val tripSummaries = if (orderedTrips.isEmpty()) {
             emptyList()
@@ -335,26 +341,14 @@ object DashboardRepository {
         }
 
         val firstTripSummary = tripSummaries.firstOrNull() ?: TripSummary()
-        val activeTripEntity = orderedTrips.firstOrNull()
-
         val todayIso = DocumentUtils.todayIsoDate()
-        val tripEndIso = activeTripEntity?.endDate?.trim()?.take(10)?.ifBlank { todayIso } ?: todayIso
+        val activeTrips = DocumentCoverageEvaluator.filterActiveTrips(orderedTrips, todayIso)
 
-        val (docSummaryText, isDocWarning) = when {
-            allDocuments.isEmpty() -> Pair("No documents", false)
-            else -> {
-                val needsRenewalCount = allDocuments.count { doc ->
-                    val exp = doc.expiryDate.trim().take(10)
-                    exp.isBlank() || exp < todayIso || exp < tripEndIso
-                }
-                if (needsRenewalCount > 0) {
-                    val label = if (needsRenewalCount == 1) "1 needs renewal" else "$needsRenewalCount need renewal"
-                    Pair(label, true)
-                } else {
-                    Pair("All covered", false)
-                }
-            }
-        }
+        val (docSummaryText, isDocWarning) = DocumentCoverageEvaluator.summarizeForDashboard(
+            documents = allDocuments,
+            activeTrips = activeTrips,
+            todayIso = todayIso
+        )
 
         DashboardUiState(
             username = username,
@@ -393,13 +387,29 @@ object DashboardRepository {
             ?: "Traveler"
     }
 
+    private fun orderTripsForDisplay(rawTrips: List<TripEntity>): List<TripEntity> {
+        val todayIso = DocumentUtils.todayIsoDate()
+        return rawTrips.sortedWith(
+            compareBy<TripEntity>(
+                {
+                    val computed = TripDateUtils.computeStatus(it.startDate, it.endDate)
+                    val end = it.endDate.trim().take(10)
+                    when {
+                        computed == "ongoing" -> 0
+                        end.isBlank() || end >= todayIso -> 1
+                        else -> 2
+                    }
+                },
+                { it.startDate.trim().take(10) }
+            )
+        )
+    }
+
     suspend fun loadAllTripSummaries(): List<TripSummary> = coroutineScope {
         val rawTrips = loadTrips()
         if (rawTrips.isEmpty()) return@coroutineScope listOf(TripSummary())
 
-        val orderedTrips = rawTrips.sortedByDescending {
-            it.status.equals("ongoing", ignoreCase = true)
-        }
+        val orderedTrips = orderTripsForDisplay(rawTrips)
 
         orderedTrips.map { trip ->
             async { buildTripSummary(trip) }
@@ -488,6 +498,18 @@ object DashboardRepository {
             else -> "All packed"
         }
 
+        val allUserDocs = runCatching { DocumentRepository.loadAllDocuments() }.getOrDefault(emptyList())
+        val todayIso = DocumentUtils.todayIsoDate()
+
+        val hasValidCoveringDoc = DocumentCoverageEvaluator.isTripFullyCovered(
+            documents = allUserDocs,
+            trip = trip,
+            todayIso = todayIso
+        )
+
+        val isDocumented = hasValidCoveringDoc
+        val hasDocumentAlert = !hasValidCoveringDoc
+
         TripSummary(
             id = trip.id,
             title = trip.title,
@@ -496,12 +518,14 @@ object DashboardRepository {
             status = trip.status,
             isPlanned = plans.isNotEmpty(),
             isPacked = isPacked,
+            isDocumented = isDocumented,
+            hasDocumentAlert = hasDocumentAlert,
             plansSummary = "${plans.size} plans scheduled",
             packingSummary = packingText,
             remainingBudget = remainingBudget,
             bookingsCount = bookings.size,
             activitiesCount = activities.size,
-            alertsCount = documents.count { it.hasAlert }
+            alertsCount = if (hasDocumentAlert) 1 else 0
         )
     }
 
