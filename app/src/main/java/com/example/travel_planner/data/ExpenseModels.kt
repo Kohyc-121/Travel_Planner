@@ -162,11 +162,40 @@ object ExpenseRepository {
         ) {
             filter { eq("id", expenseId) }
         }
+
+        val expense = getExpenseById(expenseId)
+        val bId = expense?.bookingId
+        if (!bId.isNullOrBlank()) {
+            runCatching {
+                SupabaseProvider.client.postgrest["Booking"].update(
+                    {
+                        set("provider", title.trim())
+                        set("cost", amount)
+                        if (cleanDate != null) {
+                            set("startDate", cleanDate)
+                        }
+                    }
+                ) {
+                    filter { eq("bookingId", bId) }
+                }
+            }
+        }
     }
 
     suspend fun deleteExpense(expenseId: String): Result<Unit> = runCatching {
+        val expense = getExpenseById(expenseId)
+        val linkedBookingId = expense?.bookingId
+
         SupabaseProvider.client.postgrest["expenses"].delete {
             filter { eq("id", expenseId) }
+        }
+
+        if (!linkedBookingId.isNullOrBlank()) {
+            runCatching {
+                SupabaseProvider.client.postgrest["Booking"].delete {
+                    filter { eq("bookingId", linkedBookingId) }
+                }
+            }
         }
     }
 

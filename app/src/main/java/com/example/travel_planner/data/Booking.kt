@@ -522,6 +522,18 @@ object BookingsRepository {
         ) {
             filter { eq("bookingId", bookingId) }
         }
+
+        runCatching {
+            SupabaseProvider.client.postgrest["expenses"].update(
+                {
+                    set("title", "$origin → $destination")
+                    set("amount", cost)
+                    set("spent_at", flightDate)
+                }
+            ) {
+                filter { eq("booking_id", bookingId) }
+            }
+        }
         Unit
     }.onFailure { err ->
         Log.e(TAG, "Failed to update flight bookingId=$bookingId: ${err.message}", err)
@@ -551,14 +563,39 @@ object BookingsRepository {
         ) {
             filter { eq("bookingId", bookingId) }
         }
+
+        runCatching {
+            SupabaseProvider.client.postgrest["expenses"].update(
+                {
+                    set("title", hotelName.trim())
+                    set("amount", cost)
+                    set("spent_at", checkInDate)
+                }
+            ) {
+                filter { eq("booking_id", bookingId) }
+            }
+        }
         Unit
     }.onFailure { err ->
         Log.e(TAG, "Failed to update stay bookingId=$bookingId: ${err.message}", err)
     }
 
     suspend fun deleteBooking(bookingId: String): Result<Unit> = runCatching {
+        // 1. Delete from Booking table
         SupabaseProvider.client.postgrest[TABLE_NAME].delete {
             filter { eq("bookingId", bookingId) }
+        }
+        // 2. Delete from expenses table where booking_id = bookingId
+        runCatching {
+            SupabaseProvider.client.postgrest["expenses"].delete {
+                filter { eq("booking_id", bookingId) }
+            }
+        }
+        // 3. Delete from expenses table where bookingId = bookingId
+        runCatching {
+            SupabaseProvider.client.postgrest["expenses"].delete {
+                filter { eq("bookingId", bookingId) }
+            }
         }
         Unit
     }.onFailure { err ->
