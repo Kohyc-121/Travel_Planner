@@ -1,6 +1,7 @@
 package com.example.travel_planner.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -58,6 +60,8 @@ fun TripPackingDetailScreen(
     var editingItem by remember { mutableStateOf<PackingItem?>(null) }
     var showTopMenu by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var itemToDelete by remember { mutableStateOf<PackingItem?>(null) }
+    var isDeletingItem by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(true) }
 
     // Load trip & packing items
@@ -314,10 +318,7 @@ fun TripPackingDetailScreen(
                                 editingItem = item
                             },
                             onDelete = {
-                                items = items.filter { it.id != item.id }
-                                coroutineScope.launch {
-                                    PackingRepository.deletePackingItem(item.id)
-                                }
+                                itemToDelete = item
                             }
                         )
                     }
@@ -380,6 +381,25 @@ fun TripPackingDetailScreen(
                         bagType = updatedBagType,
                         description = updatedDesc
                     )
+                }
+            }
+        )
+    }
+
+    itemToDelete?.let { item ->
+        PackingItemDeleteConfirmationDialog(
+            itemName = item.itemName,
+            isDeleting = isDeletingItem,
+            onDismiss = { if (!isDeletingItem) itemToDelete = null },
+            onConfirmDelete = {
+                isDeletingItem = true
+                coroutineScope.launch {
+                    val targetId = item.id
+                    PackingRepository.deletePackingItem(targetId)
+                    isDeletingItem = false
+                    itemToDelete = null
+                    items = items.filter { it.id != targetId }
+                    Toast.makeText(context, "Item deleted", Toast.LENGTH_SHORT).show()
                 }
             }
         )
@@ -757,6 +777,126 @@ fun PackingItemDialog(
                         .clickable(onClick = onDismiss)
                         .padding(8.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PackingItemDeleteConfirmationDialog(
+    itemName: String,
+    isDeleting: Boolean,
+    onDismiss: () -> Unit,
+    onConfirmDelete: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = Color.White,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFDE8E8))
+                            .border(1.dp, Color(0xFFE52E2E).copy(alpha = 0.45f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = null,
+                            tint = Color(0xFFE52E2E),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Text(
+                        text = "Delete Packing Item?",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextDark
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFF3F4F6),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = itemName,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextDark,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = "This permanently removes this item from your trip packing list.",
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = TextMuted
+                )
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        enabled = !isDeleting,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, FieldBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TextDark
+                        )
+                    }
+
+                    Button(
+                        onClick = onConfirmDelete,
+                        enabled = !isDeleting,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFE52E2E),
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                    ) {
+                        Text(
+                            text = if (isDeleting) "Deleting..." else "Delete",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
         }
     }
