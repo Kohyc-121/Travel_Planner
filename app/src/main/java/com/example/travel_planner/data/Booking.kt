@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
@@ -83,9 +84,13 @@ data class BookingEntity(
     fun originShortCode(): String = BookingFormatUtils.cityToCode(origin.orEmpty())
     fun destinationShortCode(): String = BookingFormatUtils.cityToCode(destination.orEmpty())
 
-    // Clean HH:mm display even if DB stored seconds/timezone (e.g. "08:00:00+08" -> "08:00")
-    fun cleanDepartTime(): String = BookingFormatUtils.formatTime(departTime)
-    fun cleanArriveTime(): String = BookingFormatUtils.formatTime(arriveTime)
+    // Clean HH:mm display even if DB stored seconds/timezone (e.g. "08:00:00+08" -> "08:00 AM")
+    fun cleanDepartTime(): String = BookingFormatUtils.formatTimeAmPm(departTime, concise = false)
+    fun cleanArriveTime(): String = BookingFormatUtils.formatTimeAmPm(arriveTime, concise = false)
+
+    // Formats complete flight date and time range e.g. "Mar 1 12pm → Mar 2 8am"
+    fun flightDateTimeRangeText(): String =
+        BookingFormatUtils.formatFlightDateTimeRange(startDate, departTime, arriveTime)
 
     // Calculates flight duration e.g. "1h 30m"
     fun flightDurationText(): String =
@@ -184,14 +189,95 @@ object BookingFormatUtils {
         }.getOrDefault(isoDate)
     }
 
-    // Safely formats time ("08:00:00+08" -> "08:00" or preserves "09:30 AM")
-    fun formatTime(rawTime: String?): String {
-        if (rawTime.isNullOrBlank()) return "--:--"
+    // Parses time string into (hour24, minute) pair
+    fun parseHoursAndMinutes(rawTime: String?): Pair<Int, Int>? {
+        if (rawTime.isNullOrBlank()) return null
         val clean = rawTime.trim()
-        if (clean.contains("AM", ignoreCase = true) || clean.contains("PM", ignoreCase = true)) {
-            return clean
+        val isPm = clean.contains("PM", ignoreCase = true)
+        val isAm = clean.contains("AM", ignoreCase = true)
+
+        val timeOnly = clean
+            .replace(Regex("(?i)\\s*(AM|PM).*"), "")
+            .replace(Regex("[+|-].*"), "")
+            .trim()
+
+        val parts = timeOnly.split(":")
+        if (parts.size < 2) return null
+
+        var h = parts[0].trim().toIntOrNull() ?: return null
+        val m = parts[1].take(2).trim().toIntOrNull() ?: return null
+
+        if (isPm || isAm) {
+            if (isPm && h < 12) h += 12
+            if (isAm && h == 12) h = 0
         }
-        return if (clean.length >= 5 && clean[2] == ':') clean.substring(0, 5) else clean
+
+        return Pair(h.coerceIn(0, 23), m.coerceIn(0, 59))
+    }
+
+    // Formats raw time into AM/PM format (concise: "12pm" / "8am", expanded: "12:00 PM" / "08:00 AM")
+    fun formatTimeAmPm(rawTime: String?, concise: Boolean = true): String {
+        val parsed = parseHoursAndMinutes(rawTime) ?: return rawTime.orEmpty()
+        val h24 = parsed.first
+        val m = parsed.second
+        val isPm = h24 >= 12
+        val ampm = if (isPm) "pm" else "am"
+        val h12 = when (val h = h24 % 12) {
+            0 -> 12
+            else -> h
+        }
+
+        return if (concise) {
+            if (m == 0) "$h12$ampm" else "$h12:${String.format(Locale.US, "%02d", m)}$ampm"
+        } else {
+            "${String.format(Locale.US, "%02d", h12)}:${String.format(Locale.US, "%02d", m)} ${ampm.uppercase()}"
+        }
+    }
+
+    // Safely formats time ("08:00:00+08" -> "08:00 AM")
+    fun formatTime(rawTime: String?): String {
+        return formatTimeAmPm(rawTime, concise = false)
+    }
+
+    // Formats flight departure and arrival date/time range e.g. "Mar 1 12pm → Mar 2 8am"
+    fun formatFlightDateTimeRange(startDateIso: String?, departTimeRaw: String?, arriveTimeRaw: String?): String {
+        if (startDateIso.isNullOrBlank()) return ""
+
+        val departDateText = formatShortDate(startDateIso)
+        val departTimeText = formatTimeAmPm(departTimeRaw, concise = true)
+
+        val dParsed = parseHoursAndMinutes(departTimeRaw)
+        val aParsed = parseHoursAndMinutes(arriveTimeRaw)
+
+        val arriveDateIso = if (dParsed != null && aParsed != null) {
+            val dMin = (dParsed.first * 60) + dParsed.second
+            val aMin = (aParsed.first * 60) + aParsed.second
+            if (aMin < dMin) {
+                runCatching {
+                    val cal = Calendar.getInstance().apply {
+                        time = isoDateFormat.parse(startDateIso) ?: Date()
+                        add(Calendar.DAY_OF_MONTH, 1)
+                    }
+                    isoDateFormat.format(cal.time)
+                }.getOrDefault(startDateIso)
+            } else {
+                startDateIso
+            }
+        } else {
+            startDateIso
+        }
+
+        val arriveDateText = formatShortDate(arriveDateIso)
+        val arriveTimeText = formatTimeAmPm(arriveTimeRaw, concise = true)
+
+        val startPart = if (departTimeText.isNotBlank()) "$departDateText $departTimeText" else departDateText
+        val endPart = if (arriveTimeText.isNotBlank()) "$arriveDateText $arriveTimeText" else arriveDateText
+
+        return if (endPart.isNotBlank() && endPart != startPart) {
+            "$startPart → $endPart"
+        } else {
+            startPart
+        }
     }
 
     // Calculates duration between schedule times e.g. "09:30 AM" and "11:00 AM" -> "1h 30m"

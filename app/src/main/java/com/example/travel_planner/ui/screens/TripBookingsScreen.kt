@@ -663,12 +663,14 @@ private fun FlightBookingCard(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            val dateFormatted = BookingUtils.formatShortDate(booking.startDate)
+            val rangeFormatted = booking.flightDateTimeRangeText()
             val durationFormatted = booking.flightDurationText()
-            val dateDurationLine = if (durationFormatted.isNotBlank()) {
-                "$dateFormatted  ·  $durationFormatted"
+            val dateDurationLine = if (rangeFormatted.isNotBlank() && durationFormatted.isNotBlank()) {
+                "$rangeFormatted  ·  $durationFormatted"
+            } else if (rangeFormatted.isNotBlank()) {
+                rangeFormatted
             } else {
-                dateFormatted
+                BookingUtils.formatShortDate(booking.startDate)
             }
             Text(
                 text = dateDurationLine,
