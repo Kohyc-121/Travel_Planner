@@ -1,6 +1,7 @@
 package com.example.travel_planner.data
 
 import android.util.Log
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.coroutines.async
@@ -448,7 +449,34 @@ object BookingsRepository {
             departTime = departTime.trim(),
             arriveTime = arriveTime.trim()
         )
-        SupabaseProvider.client.postgrest[TABLE_NAME].insert(payload)
+        val inserted = SupabaseProvider.client.postgrest[TABLE_NAME].insert(payload) {
+            select()
+        }.decodeSingleOrNull<BookingEntity>()
+
+        if (inserted != null && cost > 0) {
+            val existing = runCatching {
+                SupabaseProvider.client.postgrest["expenses"]
+                    .select { filter { eq("booking_id", inserted.bookingId) } }
+                    .decodeList<ExpenseEntity>()
+            }.getOrDefault(emptyList())
+
+            if (existing.isEmpty()) {
+                val userId = SupabaseProvider.client.auth.currentUserOrNull()?.id ?: ""
+                runCatching {
+                    SupabaseProvider.client.postgrest["expenses"].insert(
+                        NewExpenseRequest(
+                            tripId = tripId,
+                            userId = userId,
+                            title = "$origin → $destination",
+                            amount = cost,
+                            category = ExpenseCategory.TRANSPORT.label,
+                            spentAt = flightDate,
+                            bookingId = inserted.bookingId
+                        )
+                    )
+                }
+            }
+        }
         Unit
     }.onFailure { err ->
         Log.e(TAG, "Failed to add flight booking: ${err.message}", err)
@@ -489,7 +517,34 @@ object BookingsRepository {
             roomType = roomType.trim(),
             guestsCount = guestsCount.coerceAtLeast(1)
         )
-        SupabaseProvider.client.postgrest[TABLE_NAME].insert(payload)
+        val inserted = SupabaseProvider.client.postgrest[TABLE_NAME].insert(payload) {
+            select()
+        }.decodeSingleOrNull<BookingEntity>()
+
+        if (inserted != null && cost > 0) {
+            val existing = runCatching {
+                SupabaseProvider.client.postgrest["expenses"]
+                    .select { filter { eq("booking_id", inserted.bookingId) } }
+                    .decodeList<ExpenseEntity>()
+            }.getOrDefault(emptyList())
+
+            if (existing.isEmpty()) {
+                val userId = SupabaseProvider.client.auth.currentUserOrNull()?.id ?: ""
+                runCatching {
+                    SupabaseProvider.client.postgrest["expenses"].insert(
+                        NewExpenseRequest(
+                            tripId = tripId,
+                            userId = userId,
+                            title = hotelName.trim(),
+                            amount = cost,
+                            category = ExpenseCategory.STAY.label,
+                            spentAt = checkInDate,
+                            bookingId = inserted.bookingId
+                        )
+                    )
+                }
+            }
+        }
         Unit
     }.onFailure { err ->
         Log.e(TAG, "Failed to add stay booking: ${err.message}", err)
@@ -581,21 +636,21 @@ object BookingsRepository {
     }
 
     suspend fun deleteBooking(bookingId: String): Result<Unit> = runCatching {
-        // 1. Delete from Booking table
-        SupabaseProvider.client.postgrest[TABLE_NAME].delete {
-            filter { eq("bookingId", bookingId) }
-        }
-        // 2. Delete from expenses table where booking_id = bookingId
+        // 1. Delete associated expense record from expenses table
         runCatching {
             SupabaseProvider.client.postgrest["expenses"].delete {
                 filter { eq("booking_id", bookingId) }
             }
         }
-        // 3. Delete from expenses table where bookingId = bookingId
         runCatching {
             SupabaseProvider.client.postgrest["expenses"].delete {
                 filter { eq("bookingId", bookingId) }
             }
+        }
+
+        // 2. Delete booking record from Booking table
+        SupabaseProvider.client.postgrest[TABLE_NAME].delete {
+            filter { eq("bookingId", bookingId) }
         }
         Unit
     }.onFailure { err ->

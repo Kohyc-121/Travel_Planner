@@ -41,7 +41,8 @@ data class NewExpenseRequest(
     @SerialName("title") val title: String,
     @SerialName("amount") val amount: Double,
     @SerialName("category") val category: String,
-    @SerialName("spent_at") val spentAt: String? = null
+    @SerialName("spent_at") val spentAt: String? = null,
+    @SerialName("booking_id") val bookingId: String? = null
 )
 
 data class ExpensesUiState(
@@ -109,12 +110,32 @@ object ExpenseRepository {
     }
 
     suspend fun loadExpensesForTrip(tripId: String): List<ExpenseEntity> = runCatching {
-        SupabaseProvider.client.postgrest["expenses"]
+        val rawExpenses = SupabaseProvider.client.postgrest["expenses"]
             .select {
                 filter { eq("trip_id", tripId) }
                 order("spent_at", Order.DESCENDING)
             }
             .decodeList<ExpenseEntity>()
+
+        val seenBookingIds = mutableSetOf<String>()
+        val deduplicated = mutableListOf<ExpenseEntity>()
+        for (item in rawExpenses) {
+            val bId = item.bookingId
+            if (!bId.isNullOrBlank()) {
+                if (seenBookingIds.add(bId)) {
+                    deduplicated.add(item)
+                } else {
+                    runCatching {
+                        SupabaseProvider.client.postgrest["expenses"].delete {
+                            filter { eq("id", item.id) }
+                        }
+                    }
+                }
+            } else {
+                deduplicated.add(item)
+            }
+        }
+        deduplicated
     }.getOrDefault(emptyList())
 
     suspend fun getExpenseById(expenseId: String): ExpenseEntity? = runCatching {

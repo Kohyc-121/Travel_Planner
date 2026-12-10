@@ -469,7 +469,8 @@ fun TripBookingsScreen(
                     isDeleting = false
                     bookingToDelete = null
                     result.onSuccess {
-                        Toast.makeText(context, "Booking deleted!", Toast.LENGTH_SHORT).show()
+                        val deleteMessage = if (booking.category == BookingCategory.STAY) "Stay deleted" else "Flight deleted"
+                        Toast.makeText(context, deleteMessage, Toast.LENGTH_SHORT).show()
                     }.onFailure { err ->
                         Toast.makeText(
                             context,
