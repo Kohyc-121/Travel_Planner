@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DirectionsTransit
@@ -534,6 +535,15 @@ private fun TotalSpentCard(
     val progress = if (budget > 0) (totalSpent / budget).toFloat().coerceIn(0f, 1f) else 0f
     val percentUsed = if (budget > 0) ((totalSpent / budget) * 100).roundToInt() else 0
 
+    val isOverBudget = budget > 0 && totalSpent > budget
+    val isNearLimit = budget > 0 && percentUsed >= 80 && !isOverBudget
+
+    val progressColor = when {
+        isOverBudget -> Color(0xFFFF5252)
+        isNearLimit -> Color(0xFFFFD54F)
+        else -> Color.White
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -586,7 +596,7 @@ private fun TotalSpentCard(
 
             LinearProgressIndicator(
                 progress = { progress },
-                color = Color.White,
+                color = progressColor,
                 trackColor = Color.White.copy(alpha = 0.28f),
                 strokeCap = StrokeCap.Round,
                 modifier = Modifier
@@ -601,16 +611,75 @@ private fun TotalSpentCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "${ExpenseFormatUtils.formatMoney(remaining, currency, spaceAfterSymbol = true)} remaining",
+                    text = if (isOverBudget) {
+                        "Over budget by ${ExpenseFormatUtils.formatMoney(totalSpent - budget, currency, spaceAfterSymbol = true)}"
+                    } else {
+                        "${ExpenseFormatUtils.formatMoney(remaining, currency, spaceAfterSymbol = true)} remaining"
+                    },
                     fontSize = 12.sp,
-                    color = Color.White.copy(alpha = 0.9f)
+                    fontWeight = if (isOverBudget) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isOverBudget) Color(0xFFFF8A80) else Color.White.copy(alpha = 0.9f)
                 )
                 Text(
                     text = "$percentUsed% used",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White
+                    color = if (isOverBudget) Color(0xFFFF8A80) else if (isNearLimit) Color(0xFFFFD54F) else Color.White
                 )
+            }
+
+            if (isOverBudget) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Surface(
+                    color = Color(0xFFFDE8E8),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = Color(0xFFE52E2E),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Alert: Budget Exceeded (> 100%)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFC62828)
+                        )
+                    }
+                }
+            } else if (isNearLimit) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Surface(
+                    color = Color(0xFFFFF8E1),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = Color(0xFFFF8F00),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Warning: 80% Budget Threshold Reached",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFB78103)
+                        )
+                    }
+                }
             }
         }
     }

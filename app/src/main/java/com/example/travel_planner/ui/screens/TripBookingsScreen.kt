@@ -93,6 +93,8 @@ fun TripBookingsScreen(
             val bookings = BookingRepository.loadBookings(tripId)
             uiState = uiState.copy(
                 tripTitle = trip?.title.orEmpty(),
+                tripStartDate = trip?.startDate.orEmpty(),
+                tripEndDate = trip?.endDate.orEmpty(),
                 tripDateRange = if (trip != null) {
                     TripDateUtils.formatDateRange(trip.startDate, trip.endDate)
                 } else {
@@ -268,6 +270,8 @@ fun TripBookingsScreen(
                             if (booking.category == BookingCategory.FLIGHT) {
                                 FlightBookingCard(
                                     booking = booking,
+                                    tripStartDate = uiState.tripStartDate,
+                                    tripEndDate = uiState.tripEndDate,
                                     currencySymbol = uiState.currencySymbol,
                                     onEdit = { editingBooking = booking },
                                     onDeleteRequest = { bookingToDelete = booking }
@@ -275,6 +279,8 @@ fun TripBookingsScreen(
                             } else {
                                 StayBookingCard(
                                     booking = booking,
+                                    tripStartDate = uiState.tripStartDate,
+                                    tripEndDate = uiState.tripEndDate,
                                     currencySymbol = uiState.currencySymbol,
                                     onEdit = { editingBooking = booking },
                                     onDeleteRequest = { bookingToDelete = booking }
@@ -295,6 +301,8 @@ fun TripBookingsScreen(
             showCategoryToggle = true,
             showDeleteButton = false,
             currencySymbol = uiState.currencySymbol,
+            tripStartDate = uiState.tripStartDate,
+            tripEndDate = uiState.tripEndDate,
             initialBooking = null,
             isBusy = isSaving,
             onDismiss = { if (!isSaving) showAddDialog = false },
@@ -365,6 +373,8 @@ fun TripBookingsScreen(
             showCategoryToggle = false,
             showDeleteButton = true,
             currencySymbol = uiState.currencySymbol,
+            tripStartDate = uiState.tripStartDate,
+            tripEndDate = uiState.tripEndDate,
             initialBooking = booking,
             isBusy = isSaving,
             onDismiss = { if (!isSaving) editingBooking = null },
@@ -505,11 +515,16 @@ private fun BookingFilterPill(
 @Composable
 private fun FlightBookingCard(
     booking: BookingEntity,
+    tripStartDate: String = "",
+    tripEndDate: String = "",
     currencySymbol: String,
     onEdit: () -> Unit,
     onDeleteRequest: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val isOutOfRange = com.example.travel_planner.data.BookingFormatUtils.isDateOutOfRange(
+        booking.startDate, tripStartDate, tripEndDate
+    )
 
     Surface(
         modifier = Modifier
@@ -596,6 +611,23 @@ private fun FlightBookingCard(
                 }
             }
 
+            if (isOutOfRange) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    color = Color(0xFFFFF3CD),
+                    border = BorderStroke(1.dp, Color(0xFFFFC107)),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = "⚠️ Date out of trip range (${booking.startDate})",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF856404),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
 
             val originText = booking.origin?.takeIf { it.isNotBlank() } ?: "Origin"
@@ -670,11 +702,21 @@ private fun FlightBookingCard(
 @Composable
 private fun StayBookingCard(
     booking: BookingEntity,
+    tripStartDate: String = "",
+    tripEndDate: String = "",
     currencySymbol: String,
     onEdit: () -> Unit,
     onDeleteRequest: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val isCheckInOutOfRange = com.example.travel_planner.data.BookingFormatUtils.isDateOutOfRange(
+        booking.startDate, tripStartDate, tripEndDate
+    )
+    val isCheckOutOutOfRange = com.example.travel_planner.data.BookingFormatUtils.isDateOutOfRange(
+        booking.endDate, tripStartDate, tripEndDate
+    )
+    val isInvalidCheckOut = booking.endDate != null && booking.endDate < booking.startDate
+    val isOutOfRange = isCheckInOutOfRange || isCheckOutOutOfRange || isInvalidCheckOut
 
     Surface(
         modifier = Modifier
@@ -758,6 +800,23 @@ private fun StayBookingCard(
                             }
                         )
                     }
+                }
+            }
+
+            if (isOutOfRange) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    color = Color(0xFFFFF3CD),
+                    border = BorderStroke(1.dp, Color(0xFFFFC107)),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = if (isInvalidCheckOut) "⚠️ Check-out before check-in" else "⚠️ Date out of trip range",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF856404),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
                 }
             }
 
@@ -1444,6 +1503,11 @@ private fun BookingFormDialog(
                             if (flightDateIso.isBlank()) {
                                 flightDateError = "Please select a flight date."
                                 hasError = true
+                            } else if (tripStartDate.isNotBlank() && tripEndDate.isNotBlank()) {
+                                if (flightDateIso < tripStartDate || flightDateIso > tripEndDate) {
+                                    flightDateError = "Flight date ($flightDateIso) is outside trip date range ($tripStartDate to $tripEndDate)."
+                                    hasError = true
+                                }
                             }
                             if (departTime.isBlank() || arriveTime.isBlank()) {
                                 timeError = "Please select departure and arrival times."
@@ -1471,6 +1535,11 @@ private fun BookingFormDialog(
                             if (checkInIso.isBlank()) {
                                 checkInDateError = "Please select check-in date."
                                 hasError = true
+                            } else if (tripStartDate.isNotBlank() && tripEndDate.isNotBlank()) {
+                                if (checkInIso < tripStartDate || checkInIso > tripEndDate) {
+                                    checkInDateError = "Check-in date ($checkInIso) is outside trip date range ($tripStartDate to $tripEndDate)."
+                                    hasError = true
+                                }
                             }
                             if (checkOutIso.isBlank()) {
                                 checkOutDateError = "Please select check-out date."
@@ -1478,6 +1547,11 @@ private fun BookingFormDialog(
                             } else if (checkInIso.isNotBlank() && checkOutIso < checkInIso) {
                                 checkOutDateError = "Check-out date must be after check-in date."
                                 hasError = true
+                            } else if (tripStartDate.isNotBlank() && tripEndDate.isNotBlank()) {
+                                if (checkOutIso < tripStartDate || checkOutIso > tripEndDate) {
+                                    checkOutDateError = "Check-out date ($checkOutIso) is outside trip date range ($tripStartDate to $tripEndDate)."
+                                    hasError = true
+                                }
                             }
 
                             if (hasError) return@Button

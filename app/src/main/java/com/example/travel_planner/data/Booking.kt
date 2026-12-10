@@ -238,9 +238,19 @@ object BookingFormatUtils {
         return runCatching {
             val start = isoDateFormat.parse(checkInIso)?.time ?: return 1
             val end = isoDateFormat.parse(checkOutIso)?.time ?: return 1
+            if (end < start) return 0 // Out-of-range date check-out before check-in
             val days = TimeUnit.MILLISECONDS.toDays(end - start).toInt()
             days.coerceAtLeast(1)
         }.getOrDefault(1)
+    }
+
+    // Validates whether a given ISO date string is outside the trip start and end date range
+    fun isDateOutOfRange(isoDate: String?, tripStartDate: String, tripEndDate: String): Boolean {
+        if (isoDate.isNullOrBlank() || tripStartDate.isBlank() || tripEndDate.isBlank()) return false
+        val cleanDate = isoDate.trim().take(10)
+        val cleanStart = tripStartDate.trim().take(10)
+        val cleanEnd = tripEndDate.trim().take(10)
+        return cleanDate < cleanStart || cleanDate > cleanEnd
     }
 
     // Maps common cities to 3-letter codes or falls back to first 3 letters

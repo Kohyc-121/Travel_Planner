@@ -108,17 +108,28 @@ data class TripSummary(
     val activitiesCount: Int = 0,
     val alertsCount: Int = 0
 ) {
-    fun statusBadges(): List<TripStatusBadge> = listOf(
-        TripStatusBadge(status, ChipTone.INFO),
-        TripStatusBadge(
-            label = if (isPlanned) "Planned" else "not Planned",
-            tone = if (isPlanned) ChipTone.INFO else ChipTone.WARNING
-        ),
-        TripStatusBadge(
-            label = if (isPacked) "Packed" else "not Packed",
-            tone = if (isPacked) ChipTone.INFO else ChipTone.WARNING
+    fun statusBadges(): List<TripStatusBadge> {
+        val isBudgetWarning = remainingBudget.contains("Over budget", ignoreCase = true) ||
+                remainingBudget.contains("Warning", ignoreCase = true) ||
+                remainingBudget.contains("% spent", ignoreCase = true)
+        val budgetTone = if (isBudgetWarning) ChipTone.WARNING else ChipTone.INFO
+
+        return listOf(
+            TripStatusBadge(status, ChipTone.INFO),
+            TripStatusBadge(
+                label = if (isPlanned) "Planned" else "not Planned",
+                tone = if (isPlanned) ChipTone.INFO else ChipTone.WARNING
+            ),
+            TripStatusBadge(
+                label = if (isPacked) "Packed" else "not Packed",
+                tone = if (isPacked) ChipTone.INFO else ChipTone.WARNING
+            ),
+            TripStatusBadge(
+                label = remainingBudget,
+                tone = budgetTone
+            )
         )
-    )
+    }
 }
 
 enum class PlannerCategory {
@@ -152,7 +163,9 @@ fun buildPlannerItems(
 ): List<PlannerMenuItem> {
     val isTripWarning = tripCount == 0
     val isPackingWarning = trip.packingSummary.contains("not packed", ignoreCase = true) || trip.packingSummary.contains("0 items", ignoreCase = true)
-    val isExpensesWarning = trip.remainingBudget.contains("Over budget", ignoreCase = true)
+    val isExpensesWarning = trip.remainingBudget.contains("Over budget", ignoreCase = true) ||
+            trip.remainingBudget.contains("Warning", ignoreCase = true) ||
+            trip.remainingBudget.contains("% spent", ignoreCase = true)
     val isBookingsWarning = trip.bookingsCount == 0
     val isActivitiesWarning = trip.activitiesCount == 0
 
@@ -444,14 +457,26 @@ object DashboardRepository {
         val documents = documentsDeferred.await()
 
         val totalSpent = expenses.sumOf { it.amount }
-        val remainingBudget = if (totalSpent > trip.budgetAmount) {
-            val overAmount = totalSpent - trip.budgetAmount
-            val formattedOver = NumberFormat.getNumberInstance(Locale.US).format(overAmount.toLong())
-            "Over budget by ${trip.currencySymbol}$formattedOver"
-        } else {
-            val remaining = trip.budgetAmount - totalSpent
-            val formattedRemaining = NumberFormat.getNumberInstance(Locale.US).format(remaining.toLong())
-            "${trip.currencySymbol}$formattedRemaining remaining"
+        val budget = trip.budgetAmount
+        val percentUsed = if (budget > 0) ((totalSpent / budget) * 100).toInt() else 0
+
+        val remainingBudget = when {
+            budget > 0 && totalSpent > budget -> {
+                val overAmount = totalSpent - budget
+                val formattedOver = NumberFormat.getNumberInstance(Locale.US).format(overAmount.toLong())
+                "Over budget by ${trip.currencySymbol}$formattedOver"
+            }
+            budget > 0 && percentUsed >= 80 -> {
+                val remaining = (budget - totalSpent).coerceAtLeast(0.0)
+                val formattedRemaining = NumberFormat.getNumberInstance(Locale.US).format(remaining.toLong())
+                "${trip.currencySymbol}$formattedRemaining remaining (Warning: $percentUsed% spent)"
+            }
+            budget > 0 -> {
+                val remaining = (budget - totalSpent).coerceAtLeast(0.0)
+                val formattedRemaining = NumberFormat.getNumberInstance(Locale.US).format(remaining.toLong())
+                "${trip.currencySymbol}$formattedRemaining remaining"
+            }
+            else -> "${trip.currencySymbol}0 remaining"
         }
 
         val unpackedCount = packing.count { !it.isPacked }

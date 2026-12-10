@@ -296,6 +296,8 @@ fun ItineraryScreen(
                         items(dayActivities, key = { it.id }) { activity ->
                             ActivityCard(
                                 activity = activity,
+                                tripStartDate = trip?.startDate.orEmpty(),
+                                tripEndDate = trip?.endDate.orEmpty(),
                                 onEdit   = { editingActivity = activity },
                                 onDelete = { activityToDelete = activity }
                             )
@@ -313,6 +315,8 @@ fun ItineraryScreen(
             title           = "Add Activity",
             confirmText     = "Add",
             tripDays        = tripDays,
+            tripStartDate   = trip?.startDate.orEmpty(),
+            tripEndDate     = trip?.endDate.orEmpty(),
             initialDate     = if (selectedDay.isNotEmpty()) selectedDay else tripDays.firstOrNull() ?: "",
             initialTime     = "",
             initialPlace    = "",
@@ -339,6 +343,8 @@ fun ItineraryScreen(
             title           = "Edit Activity",
             confirmText     = "Update",
             tripDays        = tripDays,
+            tripStartDate   = trip?.startDate.orEmpty(),
+            tripEndDate     = trip?.endDate.orEmpty(),
             initialDate     = act.date,
             initialTime     = act.time,
             initialPlace    = act.place,
@@ -404,11 +410,15 @@ private fun DayChip(label: String, isSelected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun ActivityCard(
     activity: ItineraryActivity,
+    tripStartDate: String = "",
+    tripEndDate: String = "",
     onEdit:   () -> Unit,
     onDelete: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val iconOpt = iconOptionByKey(activity.iconKey)
+    val isOutOfRange = tripStartDate.isNotBlank() && tripEndDate.isNotBlank() &&
+            (activity.date < tripStartDate || activity.date > tripEndDate)
 
     Surface(
         modifier       = Modifier.fillMaxWidth().clickable { onEdit() },
@@ -461,6 +471,22 @@ private fun ActivityCard(
                 if (activity.time.isNotBlank()) {
                     Spacer(Modifier.height(2.dp))
                     Text(text = activity.time, fontSize = 13.sp, color = TextMuted)
+                }
+                if (isOutOfRange) {
+                    Spacer(Modifier.height(4.dp))
+                    Surface(
+                        color = Color(0xFFFFF3CD),
+                        border = BorderStroke(1.dp, Color(0xFFFFC107)),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = "⚠️ Out of trip dates (${activity.date})",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF856404),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
             }
 
@@ -620,6 +646,8 @@ private fun ActivityDialog(
     title:          String,
     confirmText:    String,
     tripDays:       List<String>,
+    tripStartDate:  String = "",
+    tripEndDate:    String = "",
     initialDate:    String,
     initialTime:    String,
     initialPlace:   String,
@@ -783,6 +811,9 @@ private fun ActivityDialog(
                         when {
                             selectedDate.isBlank() -> {
                                 Toast.makeText(context, "Please select a date for the activity.", Toast.LENGTH_SHORT).show()
+                            }
+                            tripStartDate.isNotBlank() && tripEndDate.isNotBlank() && (selectedDate < tripStartDate || selectedDate > tripEndDate) -> {
+                                Toast.makeText(context, "Activity date ($selectedDate) is outside trip date range ($tripStartDate to $tripEndDate).", Toast.LENGTH_LONG).show()
                             }
                             place.isBlank() -> {
                                 Toast.makeText(context, "Please enter the place or activity name.", Toast.LENGTH_SHORT).show()
